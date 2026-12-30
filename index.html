@@ -4,11 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>3D 복셀 마블 - 테마형 보드게임</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Jua & Noto Sans KR -->
-  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
-  <!-- Three.js & OrbitControls (CDN) -->
+  <!-- Non-module global Three.js & OrbitControls (reliable inside sandboxed iframes) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
   <style>
@@ -23,11 +19,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      font-family: 'Noto Sans KR', sans-serif;
-      background: #1e293b;
-    }
-    .font-game {
-      font-family: 'Jua', sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      background: #dbeafe;
+      color: #0f172a;
     }
     #canvas-container {
       position: fixed;
@@ -36,22 +30,38 @@
       height: 100%;
       z-index: 1;
     }
-    .hud-glass {
-      background: rgba(255, 255, 255, 0.86);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.65);
-      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
-    .hud-dark {
-      background: rgba(15, 23, 42, 0.78);
+
+    /* Glass Panels */
+    .glass {
+      background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.16), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+    }
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.35);
+      color: #ffffff;
+    }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      outline: none;
     }
     .btn-pop {
-      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease, opacity 0.15s ease;
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s ease, box-shadow 0.15s ease;
     }
     .btn-pop:hover:not(:disabled) {
       transform: translateY(-2px) scale(1.02);
@@ -60,1577 +70,1793 @@
       transform: translateY(1px) scale(0.97);
     }
     .btn-pop:disabled {
-      opacity: 0.5;
+      opacity: 0.48;
       cursor: not-allowed;
     }
-    @keyframes float-in {
-      from { opacity: 0; transform: translateY(16px) scale(0.95); }
+
+    /* Top HUD */
+    .top-hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      pointer-events: none;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .player-cards {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .player-card {
+      border-radius: 18px;
+      padding: 10px 14px;
+      min-width: 142px;
+      border: 2px solid transparent;
+      transition: all 0.25s ease;
+    }
+    .player-card.active {
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.28), 0 12px 24px -6px rgba(15, 23, 42, 0.2);
+    }
+    .player-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .player-identity {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+    .turn-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .turn-badge.p1 {
+      background: #ffe4e6;
+      color: #be123c;
+    }
+    .money-row {
+      margin-top: 4px;
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+    .money-val {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+    }
+    .money-unit {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+    }
+    .meta-row {
+      margin-top: 2px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 600;
+    }
+    .status-tag {
+      color: #d97706;
+      font-weight: 800;
+    }
+
+    .right-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .theme-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #334155;
+    }
+    .icon-btn {
+      border-radius: 16px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #1e293b;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Bottom HUD */
+    .bottom-hud {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      pointer-events: none;
+      padding: 12px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .log-ticker {
+      border-radius: 999px;
+      padding: 7px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      max-width: 92vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+    .control-bar {
+      pointer-events: auto;
+      border-radius: 24px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .dice-pair {
+      display: flex;
+      gap: 8px;
+    }
+    .die-box {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 900;
+      color: #0f172a;
+    }
+    .roll-btn {
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 900;
+      padding: 12px 24px;
+      border-radius: 16px;
+      border-bottom: 4px solid #1d4ed8;
+      box-shadow: 0 8px 18px -4px rgba(37, 99, 235, 0.45);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Toasts */
+    #toast-container {
+      position: fixed;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      width: 90vw;
+      max-width: 360px;
+    }
+    .toast {
+      padding: 9px 16px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      background: #1e293b;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.22);
+      text-align: center;
+      animation: pop-in 0.2s ease-out forwards;
+    }
+
+    /* Modals */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .overlay.hidden {
+      display: none !important;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      border-radius: 26px;
+      padding: 24px;
+      animation: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pop-in {
+      from { opacity: 0; transform: translateY(14px) scale(0.95); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
-    .animate-float-in {
-      animation: float-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    .modal-title {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 900;
+      color: #0f172a;
     }
-    @keyframes pulse-ring {
-      0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.55); }
-      70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+    .modal-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: #64748b;
+      font-weight: 600;
     }
-    .turn-active {
-      animation: pulse-ring 1.8s infinite;
+    .section-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 800;
+      color: #64748b;
+      margin: 16px 0 6px;
+      letter-spacing: 0.4px;
     }
-    .toast-msg {
-      animation: float-in 0.2s ease-out forwards;
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .choice-btn {
+      padding: 12px 10px;
+      border-radius: 16px;
+      border: 2px solid #e2e8f0;
+      background: #ffffff;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .choice-btn.selected-blue {
+      border-color: #3b82f6;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .choice-btn.selected-green {
+      border-color: #10b981;
+      background: #ecfdf5;
+      color: #047857;
+    }
+    .primary-btn {
+      width: 100%;
+      margin-top: 20px;
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #3b82f6 0%, #4f46e5 100%);
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 900;
+      border-bottom: 4px solid #3730a3;
+      box-shadow: 0 8px 18px -4px rgba(79, 70, 229, 0.4);
+    }
+    .confirm-btn {
+      padding: 12px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 900;
+      border-bottom: 4px solid #047857;
+    }
+    .cancel-btn {
+      padding: 12px;
+      border-radius: 14px;
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .info-box {
+      margin-top: 14px;
+      background: rgba(255,255,255,0.8);
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .info-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin-top: 12px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    @media (max-width: 640px) {
+      .theme-pill { display: none; }
+      .player-card { min-width: 124px; padding: 8px 10px; }
+      .money-val { font-size: 15px; }
+      .roll-btn { font-size: 15px; padding: 11px 18px; }
+      .die-box { width: 38px; height: 38px; font-size: 19px; }
     }
   </style>
 </head>
 <body>
-  <!-- 3D WebGL Canvas -->
+  <!-- 3D WebGL Canvas Container -->
   <div id="canvas-container"></div>
 
-  <!-- Top HUD Bar -->
-  <div class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-2 sm:p-4 flex flex-wrap items-start justify-between gap-2">
-    <!-- Player Cards -->
-    <div class="flex items-stretch gap-2 sm:gap-3 pointer-events-auto">
-      <!-- Player 1 -->
-      <div id="card-p0" class="hud-glass rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 min-w-[132px] sm:min-w-[175px] transition-all duration-300 border-2 border-transparent">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <span id="p0-dot" class="w-3 h-3 rounded-full inline-block shadow-sm"></span>
-            <span id="p0-name" class="font-game text-sm sm:text-base text-slate-800">플레이어 1</span>
+  <!-- Top HUD -->
+  <div class="top-hud">
+    <div class="player-cards">
+      <div id="card-p0" class="player-card glass">
+        <div class="player-row-top">
+          <div class="player-identity">
+            <span id="p0-dot" class="dot"></span>
+            <span id="p0-name">플레이어 1</span>
           </div>
-          <span id="p0-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 hidden">TURN</span>
+          <span id="p0-badge" class="turn-badge" style="display:none;">TURN</span>
         </div>
-        <div class="mt-1 flex items-baseline justify-between">
-          <span id="p0-money" class="font-black text-base sm:text-lg text-slate-900">1,000</span>
-          <span class="unit-label text-[10px] sm:text-xs font-semibold text-slate-500 ml-1">만원</span>
+        <div class="money-row">
+          <span id="p0-money" class="money-val">1,200</span>
+          <span class="money-unit unit-label">만원</span>
         </div>
-        <div class="mt-0.5 flex items-center justify-between text-[10px] sm:text-xs text-slate-500 font-medium">
-          <span>보유 <strong id="p0-props" class="text-slate-800">0</strong>곳</span>
-          <span id="p0-status" class="text-amber-600 font-bold"></span>
+        <div class="meta-row">
+          <span>보유 <strong id="p0-props" style="color:#0f172a;">0</strong>곳</span>
+          <span id="p0-status" class="status-tag"></span>
         </div>
       </div>
 
-      <!-- Player 2 / AI -->
-      <div id="card-p1" class="hud-glass rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 min-w-[132px] sm:min-w-[175px] transition-all duration-300 border-2 border-transparent">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <span id="p1-dot" class="w-3 h-3 rounded-full inline-block shadow-sm"></span>
-            <span id="p1-name" class="font-game text-sm sm:text-base text-slate-800">AI 봇</span>
+      <div id="card-p1" class="player-card glass">
+        <div class="player-row-top">
+          <div class="player-identity">
+            <span id="p1-dot" class="dot"></span>
+            <span id="p1-name">AI 봇</span>
           </div>
-          <span id="p1-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 hidden">TURN</span>
+          <span id="p1-badge" class="turn-badge p1" style="display:none;">TURN</span>
         </div>
-        <div class="mt-1 flex items-baseline justify-between">
-          <span id="p1-money" class="font-black text-base sm:text-lg text-slate-900">1,000</span>
-          <span class="unit-label text-[10px] sm:text-xs font-semibold text-slate-500 ml-1">만원</span>
+        <div class="money-row">
+          <span id="p1-money" class="money-val">1,200</span>
+          <span class="money-unit unit-label">만원</span>
         </div>
-        <div class="mt-0.5 flex items-center justify-between text-[10px] sm:text-xs text-slate-500 font-medium">
-          <span>보유 <strong id="p1-props" class="text-slate-800">0</strong>곳</span>
-          <span id="p1-status" class="text-amber-600 font-bold"></span>
+        <div class="meta-row">
+          <span>보유 <strong id="p1-props" style="color:#0f172a;">0</strong>곳</span>
+          <span id="p1-status" class="status-tag"></span>
         </div>
       </div>
     </div>
 
-    <!-- Right Controls -->
-    <div class="flex items-center gap-2 pointer-events-auto">
-      <div id="theme-pill" class="hidden md:flex hud-glass rounded-full px-3.5 py-2 items-center gap-1.5 text-xs font-bold text-slate-700">
+    <div class="right-controls">
+      <div class="theme-pill glass">
         <span id="theme-pill-icon">🌍</span>
         <span id="theme-pill-name">세계 도시 여행</span>
       </div>
-      <button id="btn-reset-cam" title="카메라 시점 초기화" class="btn-pop hud-glass rounded-2xl p-2.5 sm:px-3.5 sm:py-2.5 flex items-center gap-1.5 text-slate-700 font-bold text-xs sm:text-sm">
-        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-        </svg>
-        <span class="hidden sm:inline">시점</span>
-      </button>
-      <button id="btn-open-settings" title="설정 및 테마 변경" class="btn-pop hud-glass rounded-2xl p-2.5 sm:px-3.5 sm:py-2.5 flex items-center gap-1.5 text-slate-700 font-bold text-xs sm:text-sm">
-        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-        <span class="hidden sm:inline">설정</span>
-      </button>
+      <button id="btn-reset-cam" class="icon-btn glass btn-pop" title="카메라 시점 초기화">🎥 시점</button>
+      <button id="btn-open-settings" class="icon-btn glass btn-pop" title="설정 및 테마 변경">⚙️ 설정</button>
     </div>
   </div>
 
   <!-- Toast Container -->
-  <div id="toast-container" class="fixed top-24 sm:top-28 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
+  <div id="toast-container"></div>
 
-  <!-- Bottom HUD Bar -->
-  <div class="fixed bottom-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-col items-center gap-2">
-    <!-- Action Log Ticker -->
-    <div id="log-ticker" class="hud-dark text-white text-xs sm:text-sm font-medium px-4 py-1.5 rounded-full max-w-[92vw] sm:max-w-lg truncate text-center">
-      🎮 게임 시작 버튼을 눌러 복셀 마블을 시작하세요!
-    </div>
-
-    <!-- Main Control Bar -->
-    <div class="hud-glass rounded-3xl px-4 py-2.5 sm:px-6 sm:py-3 flex items-center gap-3 sm:gap-5 pointer-events-auto">
-      <!-- Dice Display -->
-      <div class="flex items-center gap-2">
-        <div id="die-1" class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-white border-2 border-slate-200 shadow-inner flex items-center justify-center font-game text-xl sm:text-2xl text-slate-800">
-          1
-        </div>
-        <div id="die-2" class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-white border-2 border-slate-200 shadow-inner flex items-center justify-center font-game text-xl sm:text-2xl text-slate-800">
-          1
-        </div>
+  <!-- Bottom HUD -->
+  <div class="bottom-hud">
+    <div id="log-ticker" class="log-ticker glass-dark">🎮 게임 시작 버튼을 눌러 3D 복셀 마블을 시작하세요!</div>
+    <div class="control-bar glass">
+      <div class="dice-pair">
+        <div id="die-1" class="die-box">1</div>
+        <div id="die-2" class="die-box">1</div>
       </div>
-
-      <!-- Roll Button -->
-      <button id="btn-roll" class="btn-pop font-game text-base sm:text-xl text-white bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-600 px-6 py-2.5 sm:px-8 sm:py-3 rounded-2xl shadow-lg shadow-blue-500/30 border-b-4 border-blue-700 flex items-center gap-2">
+      <button id="btn-roll" class="roll-btn btn-pop" disabled>
         <span>🎲</span>
         <span>주사위 굴리기</span>
       </button>
     </div>
   </div>
 
-  <!-- START OVERLAY -->
-  <div id="start-overlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm">
-    <div class="hud-glass rounded-3xl p-6 sm:p-8 max-w-md w-full animate-float-in text-center">
-      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-3xl shadow-lg mb-3">
-        🎲
-      </div>
-      <h1 class="font-game text-3xl sm:text-4xl text-slate-900 tracking-wide">3D 복셀 마블</h1>
-      <p class="text-slate-600 text-sm sm:text-base mt-1 font-medium">테마를 바꿔 즐기는 입체 보드게임</p>
+  <!-- START SCREEN MODAL -->
+  <div id="start-overlay" class="overlay">
+    <div class="modal-card glass" style="text-align:center;">
+      <div style="font-size:48px; margin-bottom:6px;">🎲</div>
+      <h1 class="modal-title">3D 복셀 마블</h1>
+      <p class="modal-sub">한 변 9칸(총 32칸) 입체 보드게임</p>
 
-      <!-- Mode Selection -->
-      <div class="mt-5 text-left">
-        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">게임 모드</label>
-        <div class="grid grid-cols-2 gap-2.5 mt-1.5">
-          <button type="button" data-start-mode="ai" class="mode-btn btn-pop p-3 rounded-2xl border-2 border-blue-500 bg-blue-50 text-blue-800 font-bold text-sm flex flex-col items-center gap-1">
-            <span class="text-xl">🤖</span>
+      <div style="text-align:left;">
+        <span class="section-label">게임 모드</span>
+        <div class="grid-2">
+          <button type="button" data-start-mode="ai" class="choice-btn mode-btn selected-blue btn-pop">
+            <span style="font-size:20px;">🤖</span>
             <span>1인 vs AI 봇</span>
           </button>
-          <button type="button" data-start-mode="pvp" class="mode-btn btn-pop p-3 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm flex flex-col items-center gap-1">
-            <span class="text-xl">👥</span>
+          <button type="button" data-start-mode="pvp" class="choice-btn mode-btn btn-pop">
+            <span style="font-size:20px;">👥</span>
             <span>2인 로컬 대전</span>
           </button>
         </div>
-      </div>
 
-      <!-- Theme Selection -->
-      <div class="mt-4 text-left">
-        <label class="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">테마 선택</label>
-        <div class="grid grid-cols-2 gap-2.5 mt-1.5">
-          <button type="button" data-start-theme="world" class="theme-btn btn-pop p-3 rounded-2xl border-2 border-emerald-500 bg-emerald-50 text-emerald-800 font-bold text-sm flex flex-col items-center gap-1">
-            <span class="text-xl">🌍</span>
+        <span class="section-label">테마 선택 (게임 중 변경 가능)</span>
+        <div class="grid-2">
+          <button type="button" data-start-theme="world" class="choice-btn theme-btn selected-green btn-pop">
+            <span style="font-size:20px;">🌍</span>
             <span>세계 도시 여행</span>
           </button>
-          <button type="button" data-start-theme="pocket" class="theme-btn btn-pop p-3 rounded-2xl border-2 border-slate-200 bg-white text-slate-700 font-bold text-sm flex flex-col items-center gap-1">
-            <span class="text-xl">⚡</span>
+          <button type="button" data-start-theme="pocket" class="choice-btn theme-btn btn-pop">
+            <span style="font-size:20px;">⚡</span>
             <span>포켓 어드벤처</span>
           </button>
         </div>
       </div>
 
-      <button id="btn-start-game" class="btn-pop mt-6 w-full font-game text-xl text-white bg-gradient-to-b from-blue-500 to-indigo-600 py-3.5 rounded-2xl shadow-lg shadow-blue-500/30 border-b-4 border-indigo-700">
-        게임 시작하기
-      </button>
+      <button id="btn-start-game" class="primary-btn btn-pop">게임 시작</button>
     </div>
   </div>
 
   <!-- BUY / UPGRADE MODAL -->
-  <div id="action-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
-    <div class="hud-glass rounded-3xl p-5 sm:p-6 max-w-sm w-full animate-float-in">
-      <div class="flex items-center justify-between mb-3">
-        <span id="modal-tile-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">도시 매입</span>
-        <span id="modal-tier-stars" class="text-sm"></span>
+  <div id="action-modal" class="overlay hidden">
+    <div class="modal-card glass">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span id="modal-tile-badge" class="badge">도시 매입</span>
+        <span id="modal-tier-stars" style="color:#f59e0b; font-size:15px;"></span>
       </div>
-      <h2 id="modal-tile-name" class="font-game text-2xl sm:text-3xl text-slate-900">서울</h2>
-      <p id="modal-tile-desc" class="text-slate-600 text-sm mt-1">이 도시를 매입하시겠습니까?</p>
+      <h2 id="modal-tile-name" class="modal-title">서울</h2>
+      <p id="modal-tile-desc" class="modal-sub">이 지역을 매입하시겠습니까?</p>
 
-      <div class="mt-4 bg-white/75 rounded-2xl p-3.5 border border-slate-200/80 space-y-2 text-sm">
-        <div class="flex justify-between">
-          <span class="text-slate-500 font-medium">필요 비용</span>
-          <span id="modal-cost" class="font-black text-blue-600">200 만원</span>
+      <div class="info-box">
+        <div class="info-line">
+          <span style="color:#64748b; font-weight:600;">필요 비용</span>
+          <strong id="modal-cost" style="color:#2563eb;">200 만원</strong>
         </div>
-        <div class="flex justify-between">
-          <span class="text-slate-500 font-medium">예상 통행료</span>
-          <span id="modal-rent" class="font-bold text-slate-800">80 만원</span>
+        <div class="info-line">
+          <span style="color:#64748b; font-weight:600;">예상 통행료</span>
+          <strong id="modal-rent">80 만원</strong>
         </div>
-        <div class="flex justify-between pt-1 border-t border-slate-200">
-          <span class="text-slate-500 font-medium">현재 보유 자금</span>
-          <span id="modal-balance" class="font-bold text-slate-800">1,000 만원</span>
+        <div class="info-line" style="border-top:1px solid #e2e8f0; padding-top:6px;">
+          <span style="color:#64748b; font-weight:600;">현재 보유 자금</span>
+          <strong id="modal-balance">1,200 만원</strong>
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5 mt-5">
-        <button id="btn-modal-cancel" class="btn-pop py-3 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-sm">
-          패스하기
-        </button>
-        <button id="btn-modal-confirm" class="btn-pop py-3 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 text-white font-game text-lg shadow-md border-b-4 border-emerald-700">
-          매입하기
-        </button>
+      <div class="grid-2" style="margin-top:18px;">
+        <button id="btn-modal-cancel" class="cancel-btn btn-pop">패스</button>
+        <button id="btn-modal-confirm" class="confirm-btn btn-pop">구매</button>
       </div>
     </div>
   </div>
 
   <!-- CHANCE CARD MODAL -->
-  <div id="chance-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
-    <div class="hud-glass rounded-3xl p-6 max-w-sm w-full animate-float-in text-center border-2 border-amber-300">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-3xl shadow-inner mb-3">
-        🃏
-      </div>
-      <div class="text-xs font-bold text-amber-600 tracking-wider uppercase">찬스 카드!</div>
-      <h2 id="chance-title" class="font-game text-2xl text-slate-900 mt-1">행운의 복권 당첨!</h2>
-      <p id="chance-desc" class="text-slate-600 text-sm mt-2 leading-relaxed">보너스 200 만원을 획득했습니다.</p>
-      <button id="btn-chance-ok" class="btn-pop mt-5 w-full py-3 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 text-slate-900 font-game text-lg border-b-4 border-amber-600">
-        확인
-      </button>
+  <div id="chance-modal" class="overlay hidden">
+    <div class="modal-card glass" style="text-align:center; border:2px solid #fcd34d;">
+      <div style="font-size:44px; margin-bottom:6px;">🃏</div>
+      <div style="font-size:11px; font-weight:900; color:#d97706; letter-spacing:1px;">찬스 카드</div>
+      <h2 id="chance-title" class="modal-title" style="margin-top:4px;">행운의 보너스!</h2>
+      <p id="chance-desc" class="modal-sub" style="margin-top:8px; font-size:14px; line-height:1.5;"></p>
+      <button id="btn-chance-ok" class="primary-btn btn-pop" style="background:linear-gradient(180deg,#fbbf24,#f59e0b); color:#0f172a; border-bottom-color:#d97706;">확인</button>
     </div>
-        currency: '만',
-        salary: 200,
-        bonusCash: 150,
-        startCash: 1200,
-        skyBg: 0xdbeafe,
-        fogColor: 0xdbeafe,
-        boardBaseColor: 0x334155,
-        islandBaseColor: 0x86efac,
-        waterColor: 0x38bdf8,
-        ambientColor: 0xffffff,
-        ambientIntensity: 0.65,
-        dirLightColor: 0xfff7ed,
-        dirLightIntensity: 0.9,
-        playerColors: [0x2563eb, 0xe11d48],
-        playerHex: ['#2563eb', '#e11d48'],
-        buildingColors: {
-          1: [0x60a5fa, 0xfb7185], // Villa
-          2: [0x2563eb, 0xe11d48], // Building
-          3: [0xf59e0b, 0xf59e0b]  // Landmark accent gold
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="overlay hidden">
+    <div class="modal-card glass">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 class="modal-title" style="font-size:22px;">⚙️ 게임 설정</h2>
+        <button id="btn-close-settings" class="cancel-btn btn-pop" style="padding:6px 12px;">닫기</button>
+      </div>
+
+      <span class="section-label">테마 즉시 교체 (진행 상황 유지)</span>
+      <div class="grid-2">
+        <button type="button" data-set-theme="world" class="choice-btn settings-theme-btn selected-green btn-pop">
+          <span style="font-size:20px;">🌍</span>
+          <span>세계 도시 여행</span>
+        </button>
+        <button type="button" data-set-theme="pocket" class="choice-btn settings-theme-btn btn-pop">
+          <span style="font-size:20px;">⚡</span>
+          <span>포켓 어드벤처</span>
+        </button>
+      </div>
+
+      <span class="section-label">게임 모드 변경 (새 게임 시작)</span>
+      <div class="grid-2">
+        <button type="button" data-set-mode="ai" class="choice-btn settings-mode-btn selected-blue btn-pop">
+          <span>🤖 1인 vs AI 봇</span>
+        </button>
+        <button type="button" data-set-mode="pvp" class="choice-btn settings-mode-btn btn-pop">
+          <span>👥 2인 로컬 대전</span>
+        </button>
+      </div>
+
+      <div class="setting-row">
+        <span>🔊 효과음</span>
+        <button id="btn-toggle-sound" class="btn-pop" style="background:#3b82f6; color:#fff; padding:5px 14px; border-radius:999px; font-size:12px; font-weight:800;">ON</button>
+      </div>
+
+      <div class="grid-2" style="margin-top:18px;">
+        <button id="btn-restart-game" class="cancel-btn btn-pop" style="background:#fee2e2; color:#be123c;">처음부터 다시</button>
+        <button id="btn-settings-done" class="confirm-btn btn-pop">계속 플레이</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER MODAL -->
+  <div id="gameover-modal" class="overlay hidden">
+    <div class="modal-card glass" style="text-align:center;">
+      <div style="font-size:52px; margin-bottom:6px;">🏆</div>
+      <h2 id="winner-name" class="modal-title">플레이어 1 승리!</h2>
+      <p id="winner-desc" class="modal-sub" style="margin-top:8px; font-size:14px;"></p>
+      <button id="btn-gameover-restart" class="primary-btn btn-pop">다시 시작하기</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+       * 1. THEMES (Data-driven & Hot-swappable)
+       * ===================================================================== */
+      const THEMES = {
+        world: {
+          id: 'world',
+          name: '세계 도시 여행',
+          icon: '🌍',
+          currency: '만원',
+          salary: 200,
+          bonusCash: 150,
+          startCash: 1200,
+          skyBg: 0xdbeafe,
+          fogColor: 0xdbeafe,
+          boardBaseColor: 0x334155,
+          islandBaseColor: 0x86efac,
+          waterColor: 0x38bdf8,
+          rimColor: 0xe2e8f0,
+          playerColors: [0x2563eb, 0xe11d48],
+          playerHex: ['#2563eb', '#e11d48'],
+          buildingColors: {
+            1: [0x60a5fa, 0xfb7185],
+            2: [0x2563eb, 0xe11d48],
+            3: [0xf59e0b, 0xf59e0b]
+          },
+          tiles: [
+            { type: 'start',  name: '출발지',     price: 0,   color: 0x10b981, accent: '#10b981' },
+            { type: 'city',   name: '타이베이',   price: 80,  color: 0xf97316, accent: '#f97316' },
+            { type: 'city',   name: '방콕',       price: 90,  color: 0xf97316, accent: '#f97316' },
+            { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
+            { type: 'city',   name: '싱가포르',   price: 110, color: 0xeab308, accent: '#eab308' },
+            { type: 'city',   name: '베이징',     price: 120, color: 0xeab308, accent: '#eab308' },
+            { type: 'city',   name: '두바이',     price: 140, color: 0xeab308, accent: '#eab308' },
+            { type: 'city',   name: '카이로',     price: 150, color: 0x22c55e, accent: '#22c55e' },
+            { type: 'island', name: '무인도',     price: 0,   color: 0x06b6d4, accent: '#06b6d4' },
+            { type: 'city',   name: '아테네',     price: 160, color: 0x22c55e, accent: '#22c55e' },
+            { type: 'city',   name: '이스탄불',   price: 170, color: 0x22c55e, accent: '#22c55e' },
+            { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
+            { type: 'city',   name: '암스테르담', price: 180, color: 0x14b8a6, accent: '#14b8a6' },
+            { type: 'city',   name: '베를린',     price: 190, color: 0x14b8a6, accent: '#14b8a6' },
+            { type: 'city',   name: '취리히',     price: 200, color: 0x14b8a6, accent: '#14b8a6' },
+            { type: 'city',   name: '모스크바',   price: 210, color: 0x3b82f6, accent: '#3b82f6' },
+            { type: 'bonus',  name: '무료휴식',   price: 0,   color: 0xec4899, accent: '#ec4899' },
+            { type: 'city',   name: '시드니',     price: 220, color: 0x3b82f6, accent: '#3b82f6' },
+            { type: 'city',   name: '하와이',     price: 230, color: 0x3b82f6, accent: '#3b82f6' },
+            { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
+            { type: 'city',   name: '리우',       price: 240, color: 0x6366f1, accent: '#6366f1' },
+            { type: 'city',   name: '토론토',     price: 250, color: 0x6366f1, accent: '#6366f1' },
+            { type: 'city',   name: 'LA',         price: 260, color: 0x6366f1, accent: '#6366f1' },
+            { type: 'city',   name: '마드리드',   price: 270, color: 0xa855f7, accent: '#a855f7' },
+            { type: 'travel', name: '세계여행',   price: 0,   color: 0x8b5cf6, accent: '#8b5cf6' },
+            { type: 'city',   name: '로마',       price: 280, color: 0xa855f7, accent: '#a855f7' },
+            { type: 'city',   name: '런던',       price: 290, color: 0xa855f7, accent: '#a855f7' },
+            { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
+            { type: 'city',   name: '파리',       price: 300, color: 0xef4444, accent: '#ef4444' },
+            { type: 'city',   name: '뉴욕',       price: 320, color: 0xef4444, accent: '#ef4444' },
+            { type: 'city',   name: '도쿄',       price: 340, color: 0xf43f5e, accent: '#f43f5e' },
+            { type: 'city',   name: '서울',       price: 380, color: 0xf43f5e, accent: '#f43f5e' }
+          ],
+          chances: [
+            { title: '세계 여행 보너스!', desc: '관광 지원금 {amt} {unit}을 받았습니다.', effect: 'cash', value: 200 },
+            { title: '호텔 수리비 지출', desc: '시설 점검 비용으로 {amt} {unit}을 지불합니다.', effect: 'cash', value: -120 },
+            { title: '고속 열차 탑승!', desc: '앞으로 3칸 이동합니다.', effect: 'move', value: 3 },
+            { title: '여권 분실...', desc: '뒤로 2칸 이동합니다.', effect: 'move', value: -2 },
+            { title: '출발지 귀환!', desc: '출발지로 이동하며 월급을 받습니다.', effect: 'goto', value: 0 },
+            { title: '마일리지 환급', desc: '뜻밖의 행운으로 {amt} {unit}을 얻었습니다.', effect: 'cash', value: 150 }
+          ]
         },
-        tiles: [
-          { type: 'start',  name: '출발지',     price: 0,   color: 0x10b981, accent: '#10b981' },
-          { type: 'city',   name: '타이베이',   price: 80,  color: 0xf97316, accent: '#f97316' },
-          { type: 'city',   name: '방콕',       price: 90,  color: 0xf97316, accent: '#f97316' },
-          { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'city',   name: '싱가포르',   price: 110, color: 0xeab308, accent: '#eab308' },
-          { type: 'city',   name: '베이징',     price: 120, color: 0xeab308, accent: '#eab308' },
-          { type: 'city',   name: '두바이',     price: 140, color: 0xeab308, accent: '#eab308' },
-          { type: 'city',   name: '카이로',     price: 150, color: 0x22c55e, accent: '#22c55e' },
-          { type: 'island', name: '무인도',     price: 0,   color: 0x06b6d4, accent: '#06b6d4' },
-          { type: 'city',   name: '아테네',     price: 160, color: 0x22c55e, accent: '#22c55e' },
-          { type: 'city',   name: '이스탄불',   price: 170, color: 0x22c55e, accent: '#22c55e' },
-          { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'city',   name: '암스테르담', price: 180, color: 0x14b8a6, accent: '#14b8a6' },
-          { type: 'city',   name: '베를린',     price: 190, color: 0x14b8a6, accent: '#14b8a6' },
-          { type: 'city',   name: '취리히',     price: 200, color: 0x14b8a6, accent: '#14b8a6' },
-          { type: 'city',   name: '모스크바',   price: 210, color: 0x3b82f6, accent: '#3b82f6' },
-          { type: 'bonus',  name: '무료휴식',   price: 0,   color: 0xec4899, accent: '#ec4899' },
-          { type: 'city',   name: '시드니',     price: 220, color: 0x3b82f6, accent: '#3b82f6' },
-          { type: 'city',   name: '하와이',     price: 230, color: 0x3b82f6, accent: '#3b82f6' },
-          { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'city',   name: '리우',       price: 240, color: 0x6366f1, accent: '#6366f1' },
-          { type: 'city',   name: '토론토',     price: 250, color: 0x6366f1, accent: '#6366f1' },
-          { type: 'city',   name: 'LA',         price: 260, color: 0x6366f1, accent: '#6366f1' },
-          { type: 'city',   name: '마드리드',   price: 270, color: 0xa855f7, accent: '#a855f7' },
-          { type: 'bonus',  name: '세계여행',   price: 0,   color: 0x8b5cf6, accent: '#8b5cf6' },
-          { type: 'city',   name: '로마',       price: 280, color: 0xa855f7, accent: '#a855f7' },
-          { type: 'city',   name: '런던',       price: 290, color: 0xa855f7, accent: '#a855f7' },
-          { type: 'chance', name: '황금열쇠',   price: 0,   color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'city',   name: '파리',       price: 300, color: 0xef4444, accent: '#ef4444' },
-          { type: 'city',   name: '뉴욕',       price: 320, color: 0xef4444, accent: '#ef4444' },
-          { type: 'city',   name: '도쿄',       price: 340, color: 0xf43f5e, accent: '#f43f5e' },
-          { type: 'city',   name: '서울',       price: 380, color: 0xf43f5e, accent: '#f43f5e' }
-        ],
-        chances: [
-          { title: '세계 여행 보너스!', desc: '관광청 지원금 {amt} {unit}을 받았습니다.', effect: 'cash', value: 200 },
-          { title: '호텔 수리비 지출', desc: '시설 점검 비용으로 {amt} {unit}을 지불합니다.', effect: 'cash', value: -120 },
-          { title: '고속 열차 탑승!', desc: '앞으로 3칸 이동합니다.', effect: 'move', value: 3 },
-          { title: '여권 분실...', desc: '뒤로 2칸 이동합니다.', effect: 'move', value: -2 },
-          { title: '출발지 귀환!', desc: '출발지로 이동하며 월급을 받습니다.', effect: 'goto', value: 0 },
-          { title: '항공 마일리지 환급', desc: '뜻밖의 행운으로 {amt} {unit}을 얻었습니다.', effect: 'cash', value: 150 }
-        ]
-      },
 
-      pocket: {
-        id: 'pocket',
-        name: '포켓 어드벤처',
-        icon: '⚡',
-        currency: '골드',
-        salary: 200,
-        bonusCash: 150,
-        startCash: 1200,
-        skyBg: 0xcffafe,
-        fogColor: 0xcffafe,
-        boardBaseColor: 0x1e3a5f,
-        islandBaseColor: 0x4ade80,
-        waterColor: 0x0ea5e9,
-        ambientColor: 0xf0fdf4,
-        ambientIntensity: 0.72,
-        dirLightColor: 0xfef9c3,
-        dirLightIntensity: 0.92,
-        playerColors: [0xef4444, 0xfacc15],
-        playerHex: ['#ef4444', '#eab308'],
-        buildingColors: {
-          1: [0xf87171, 0xfde047], // Poke House
-          2: [0xdc2626, 0xeab308], // Gym
-          3: [0xfef08a, 0x38bdf8]  // League Tower
+        pocket: {
+          id: 'pocket',
+          name: '포켓 어드벤처',
+          icon: '⚡',
+          currency: '골드',
+          salary: 200,
+          bonusCash: 150,
+          startCash: 1200,
+          skyBg: 0xcffafe,
+          fogColor: 0xcffafe,
+          boardBaseColor: 0x1e3a5f,
+          islandBaseColor: 0x4ade80,
+          waterColor: 0x0ea5e9,
+          rimColor: 0xfef3c7,
+          playerColors: [0xef4444, 0xfacc15],
+          playerHex: ['#ef4444', '#ca8a04'],
+          buildingColors: {
+            1: [0xf87171, 0xfde047],
+            2: [0xdc2626, 0xeab308],
+            3: [0xfacc15, 0x38bdf8]
+          },
+          tiles: [
+            { type: 'start',  name: '태초마을',   price: 0,   color: 0x22c55e, accent: '#22c55e' },
+            { type: 'city',   name: '상록숲',     price: 80,  color: 0x4ade80, accent: '#4ade80' },
+            { type: 'city',   name: '상록시티',   price: 90,  color: 0x4ade80, accent: '#4ade80' },
+            { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
+            { type: 'city',   name: '회색시티',   price: 110, color: 0x94a3b8, accent: '#94a3b8' },
+            { type: 'city',   name: '달맞이산',   price: 120, color: 0xc084fc, accent: '#c084fc' },
+            { type: 'city',   name: '블루시티',   price: 140, color: 0x38bdf8, accent: '#38bdf8' },
+            { type: 'city',   name: '갈색시티',   price: 150, color: 0xf59e0b, accent: '#f59e0b' },
+            { type: 'island', name: '포켓센터',   price: 0,   color: 0xfb7185, accent: '#fb7185' },
+            { type: 'city',   name: '보라타운',   price: 160, color: 0x9333ea, accent: '#9333ea' },
+            { type: 'city',   name: '무지개시티', price: 170, color: 0xf472b6, accent: '#f472b6' },
+            { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
+            { type: 'city',   name: '노랑시티',   price: 180, color: 0xeab308, accent: '#eab308' },
+            { type: 'city',   name: '연분홍시티', price: 190, color: 0xec4899, accent: '#ec4899' },
+            { type: 'city',   name: '홍련섬',     price: 200, color: 0xf97316, accent: '#f97316' },
+            { type: 'city',   name: '쌍둥이섬',   price: 210, color: 0x06b6d4, accent: '#06b6d4' },
+            { type: 'bonus',  name: '온천쉼터',   price: 0,   color: 0x06b6d4, accent: '#06b6d4' },
+            { type: 'city',   name: '연두마을',   price: 220, color: 0x4ade80, accent: '#4ade80' },
+            { type: 'city',   name: '도라지시티', price: 230, color: 0x38bdf8, accent: '#38bdf8' },
+            { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
+            { type: 'city',   name: '고동마을',   price: 240, color: 0xf59e0b, accent: '#f59e0b' },
+            { type: 'city',   name: '금빛시티',   price: 250, color: 0xfbbf24, accent: '#fbbf24' },
+            { type: 'city',   name: '인주시티',   price: 260, color: 0xa855f7, accent: '#a855f7' },
+            { type: 'city',   name: '담청시티',   price: 270, color: 0x0ea5e9, accent: '#0ea5e9' },
+            { type: 'travel', name: '공중날기',   price: 0,   color: 0x16a34a, accent: '#16a34a' },
+            { type: 'city',   name: '진청시티',   price: 280, color: 0x3b82f6, accent: '#3b82f6' },
+            { type: 'city',   name: '황토마을',   price: 290, color: 0x06b6d4, accent: '#06b6d4' },
+            { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
+            { type: 'city',   name: '검은먹시티', price: 300, color: 0x6366f1, accent: '#6366f1' },
+            { type: 'city',   name: '백은산',     price: 320, color: 0x94a3b8, accent: '#94a3b8' },
+            { type: 'city',   name: '챔피언로드', price: 340, color: 0x3b82f6, accent: '#3b82f6' },
+            { type: 'city',   name: '석영리그',   price: 380, color: 0xef4444, accent: '#ef4444' }
+          ],
+          chances: [
+            { title: '오박사의 지원금!', desc: '도감 연구 보상으로 {amt} {unit}을 받았습니다.', effect: 'cash', value: 200 },
+            { title: '상처약 대량 구매', desc: '모험 준비 비용으로 {amt} {unit}을 지불합니다.', effect: 'cash', value: -120 },
+            { title: '자전거 도로 질주!', desc: '앞으로 3칸 이동합니다.', effect: 'move', value: 3 },
+            { title: '야생 몬스터 등장!', desc: '놀라서 뒤로 2칸 이동했습니다.', effect: 'move', value: -2 },
+            { title: '공중날기 사용!', desc: '태초마을(출발지)로 이동하며 보상을 받습니다.', effect: 'goto', value: 0 },
+            { title: '체육관 승리 보상!', desc: '보너스로 {amt} {unit}을 획득했습니다.', effect: 'cash', value: 150 }
+          ]
+        }
+      };
+
+      /* =====================================================================
+       * 2. SOUND ENGINE (Web Audio API)
+       * ===================================================================== */
+      const Sound = {
+        ctx: null,
+        enabled: true,
+        init() {
+          try {
+            if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+              this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (e) {}
         },
-        tiles: [
-          { type: 'start',  name: '태초마을',   price: 0,   color: 0x22c55e, accent: '#22c55e' },
-          { type: 'city',   name: '상록숲',     price: 80,  color: 0x4ade80, accent: '#4ade80' },
-          { type: 'city',   name: '상록시티',   price: 90,  color: 0x4ade80, accent: '#4ade80' },
-          { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '회색시티',   price: 110, color: 0x94a3b8, accent: '#94a3b8' },
-          { type: 'city',   name: '달맞이산',   price: 120, color: 0xc084fc, accent: '#c084fc' },
-          { type: 'city',   name: '블루시티',   price: 140, color: 0x38bdf8, accent: '#38bdf8' },
-          { type: 'city',   name: '갈색시티',   price: 150, color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'island', name: '포켓센터',   price: 0,   color: 0xfb7185, accent: '#fb7185' },
-          { type: 'city',   name: '보라타운',   price: 160, color: 0x9333ea, accent: '#9333ea' },
-          { type: 'city',   name: '무지개시티', price: 170, color: 0xf472b6, accent: '#f472b6' },
-          { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '노랑시티',   price: 180, color: 0xeab308, accent: '#eab308' },
-          { type: 'city',   name: '연분홍시티', price: 190, color: 0xec4899, accent: '#ec4899' },
-          { type: 'city',   name: '홍련섬',     price: 200, color: 0xf97316, accent: '#f97316' },
-          { type: 'city',   name: '쌍둥이섬',   price: 210, color: 0x06b6d4, accent: '#06b6d4' },
-          { type: 'bonus',  name: '온천쉼터',   price: 0,   color: 0x06b6d4, accent: '#06b6d4' },
-          { type: 'city',   name: '연두마을',   price: 220, color: 0x4ade80, accent: '#4ade80' },
-          { type: 'city',   name: '도라지시티', price: 230, color: 0x38bdf8, accent: '#38bdf8' },
-          { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '고동마을',   price: 240, color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'city',   name: '금빛시티',   price: 250, color: 0xfbbf24, accent: '#fbbf24' },
-          { type: 'city',   name: '인주시티',   price: 260, color: 0xa855f7, accent: '#a855f7' },
-          { type: 'city',   name: '담청시티',   price: 270, color: 0x0ea5e9, accent: '#0ea5e9' },
-          { type: 'bonus',  name: '사파리존',   price: 0,   color: 0x16a34a, accent: '#16a34a' },
-          { type: 'city',   name: '진청시티',   price: 280, color: 0x3b82f6, accent: '#3b82f6' },
-          { type: 'city',   name: '황토마을',   price: 290, color: 0x06b6d4, accent: '#06b6d4' },
-          { type: 'chance', name: '찬스카드',   price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '검은먹시티', price: 300, color: 0x6366f1, accent: '#6366f1' },
-          { type: 'city',   name: '백은산',     price: 320, color: 0x94a3b8, accent: '#94a3b8' },
-          { type: 'city',   name: '챔피언로드', price: 340, color: 0x3b82f6, accent: '#3b82f6' },
-          { type: 'city',   name: '석영리그',   price: 380, color: 0xef4444, accent: '#ef4444' }
-        ],
-        chances: [
-          { title: '세계 여행 보너스!', desc: '관광청 지원금 {amt} {unit}을 받았습니다.', effect: 'cash', value: 200 },
-          { title: '호텔 수리비 지출', desc: '시설 점검 비용으로 {amt} {unit}을 지불합니다.', effect: 'cash', value: -120 },
-          { title: '고속 열차 탑승!', desc: '앞으로 3칸 이동합니다.', effect: 'move', value: 3 },
-          { title: '여권 분실...', desc: '뒤로 2칸 이동합니다.', effect: 'move', value: -2 },
-          { title: '출발지 귀환!', desc: '출발지로 이동하며 월급을 받습니다.', effect: 'goto', value: 0 },
-          { title: '항공 마일리지 환급', desc: '뜻밖의 행운으로 {amt} {unit}을 얻었습니다.', effect: 'cash', value: 150 }
-        ]
-      },
-
-      pocket: {
-        id: 'pocket',
-        name: '포켓 어드벤처',
-        icon: '⚡',
-        currency: '코인',
-        salary: 200,
-        bonusCash: 150,
-        startCash: 1000,
-        skyBg: 0xcffafe,
-        fogColor: 0xcffafe,
-        boardBaseColor: 0x1e3a5f,
-        islandBaseColor: 0x4ade80,
-        waterColor: 0x0ea5e9,
-        ambientColor: 0xf0fdf4,
-        ambientIntensity: 0.72,
-        dirLightColor: 0xfef9c3,
-        dirLightIntensity: 0.92,
-        playerColors: [0xef4444, 0xfacc15],
-        playerHex: ['#ef4444', '#eab308'],
-        buildingColors: {
-          1: [0xf87171, 0xfde047], // Poke House
-          2: [0xdc2626, 0xeab308], // Gym
-          3: [0xfef08a, 0x38bdf8]  // League Tower
+        playTone(freq, type = 'sine', duration = 0.12, gainVal = 0.1, delay = 0) {
+          if (!this.enabled) return;
+          try {
+            this.init();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(gainVal, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+          } catch (e) {}
         },
-        tiles: [
-          { type: 'start',  name: '태초마을',   price: 0,   color: 0x22c55e, accent: '#22c55e' },
-          { type: 'city',   name: '상록시티',   price: 100, color: 0x4ade80, accent: '#4ade80' },
-          { type: 'city',   name: '회색시티',   price: 120, color: 0x94a3b8, accent: '#94a3b8' },
-          { type: 'chance', name: '찬스',       price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '달맞이산',   price: 140, color: 0xc084fc, accent: '#c084fc' },
-          { type: 'island', name: '포켓센터',   price: 0,   color: 0xfb7185, accent: '#fb7185' },
-          { type: 'city',   name: '블루시티',   price: 160, color: 0x38bdf8, accent: '#38bdf8' },
-          { type: 'city',   name: '갈색시티',   price: 180, color: 0xf59e0b, accent: '#f59e0b' },
-          { type: 'chance', name: '찬스',       price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '보라타운',   price: 200, color: 0x9333ea, accent: '#9333ea' },
-          { type: 'bonus',  name: '사파리존',   price: 0,   color: 0x16a34a, accent: '#16a34a' },
-          { type: 'city',   name: '무지개시티', price: 220, color: 0xf472b6, accent: '#f472b6' },
-          { type: 'city',   name: '노랑시티',   price: 220, color: 0xeab308, accent: '#eab308' },
-          { type: 'chance', name: '찬스',       price: 0,   color: 0xfacc15, accent: '#facc15' },
-          { type: 'city',   name: '연분홍시티', price: 260, color: 0xec4899, accent: '#ec4899' },
-          { type: 'bonus',  name: '온천쉼터',   price: 0,   color: 0x06b6d4, accent: '#06b6d4' },
-          { type: 'city',   name: '홍련섬',     price: 280, color: 0xf97316, accent: '#f97316' },
-          { type: 'city',   name: '금빛시티',   price: 300, color: 0xfbbf24, accent: '#fbbf24' },
-          { type: 'city',   name: '챔피언로드', price: 320, color: 0x3b82f6, accent: '#3b82f6' },
-          { type: 'city',   name: '석영리그',   price: 360, color: 0xef4444, accent: '#ef4444' }
-        ],
-        chances: [
-          { title: '오박사의 지원금!', desc: '도감 연구 보상으로 {amt} {unit}을 받았습니다.', effect: 'cash', value: 200 },
-          { title: '상처약 대량 구매', desc: '모험 준비 비용으로 {amt} {unit}을 지불합니다.', effect: 'cash', value: -120 },
-          { title: '자전거 도로 질주!', desc: '앞으로 3칸 이동합니다.', effect: 'move', value: 3 },
-          { title: '야생 몬스터 등장!', desc: '놀라서 뒤로 2칸 도망쳤습니다.', effect: 'move', value: -2 },
-          { title: '공중날기 사용!', desc: '태초마을(출발지)로 이동하며 보상을 받습니다.', effect: 'goto', value: 0 },
-          { title: '체육관 승리 보상!', desc: '보너스로 {amt} {unit}을 획득했습니다.', effect: 'cash', value: 150 }
-        ]
-      }
-    };
-
-    /*************************************************************************
-     * 2. SOUND ENGINE (Web Audio API - No external URLs)
-     *************************************************************************/
-    const Sound = {
-      ctx: null,
-      enabled: true,
-      init() {
-        if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
-          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        dice() {
+          for (let i = 0; i < 6; i++) {
+            this.playTone(260 + Math.random() * 240, 'triangle', 0.05, 0.08, i * 0.055);
+          }
+        },
+        hop() {
+          this.playTone(340, 'sine', 0.07, 0.1);
+          this.playTone(500, 'sine', 0.07, 0.08, 0.04);
+        },
+        coin() {
+          this.playTone(987, 'sine', 0.11, 0.1, 0);
+          this.playTone(1318, 'sine', 0.18, 0.12, 0.07);
+        },
+        pay() {
+          this.playTone(230, 'sawtooth', 0.12, 0.07, 0);
+          this.playTone(170, 'sawtooth', 0.16, 0.07, 0.09);
+        },
+        build() {
+          this.playTone(320, 'square', 0.06, 0.05, 0);
+          this.playTone(480, 'square', 0.06, 0.05, 0.05);
+          this.playTone(640, 'square', 0.11, 0.06, 0.1);
+        },
+        chance() {
+          this.playTone(523, 'triangle', 0.1, 0.1, 0);
+          this.playTone(659, 'triangle', 0.1, 0.1, 0.08);
+          this.playTone(784, 'triangle', 0.16, 0.12, 0.16);
+        },
+        win() {
+          [523, 659, 784, 1046].forEach((f, idx) => this.playTone(f, 'triangle', 0.24, 0.12, idx * 0.1));
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-          this.ctx.resume();
-        }
-      },
-      playTone(freq, type = 'sine', duration = 0.12, gainVal = 0.12, delay = 0) {
-        if (!this.enabled) return;
-        try {
-          this.init();
-          if (!this.ctx) return;
-          const now = this.ctx.currentTime + delay;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, now);
-          gain.gain.setValueAtTime(gainVal, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + duration);
-        } catch (e) {}
-      },
-      dice() {
-        for (let i = 0; i < 6; i++) {
-          this.playTone(280 + Math.random() * 240, 'triangle', 0.05, 0.09, i * 0.055);
-        }
-      },
-      hop() {
-        this.playTone(340, 'sine', 0.08, 0.11);
-        this.playTone(520, 'sine', 0.08, 0.08, 0.04);
-      },
-      coin() {
-        this.playTone(987, 'sine', 0.12, 0.12, 0);
-        this.playTone(1318, 'sine', 0.2, 0.14, 0.08);
-      },
-      pay() {
-        this.playTone(240, 'sawtooth', 0.12, 0.08, 0);
-        this.playTone(180, 'sawtooth', 0.18, 0.08, 0.1);
-      },
-      build() {
-        this.playTone(300, 'square', 0.06, 0.06, 0);
-        this.playTone(450, 'square', 0.06, 0.06, 0.06);
-        this.playTone(620, 'square', 0.12, 0.08, 0.12);
-      },
-      chance() {
-        this.playTone(523, 'triangle', 0.1, 0.12, 0);
-        this.playTone(659, 'triangle', 0.1, 0.12, 0.09);
-        this.playTone(784, 'triangle', 0.18, 0.14, 0.18);
-      },
-      win() {
-        [523, 659, 784, 1046].forEach((f, idx) => {
-          this.playTone(f, 'triangle', 0.25, 0.14, idx * 0.11);
-        });
-      }
-    };
+      };
 
-    /*************************************************************************
-     * 3. GAME STATE & BOARD COORDINATES (32 tiles, 9x9 perimeter)
-     *************************************************************************/
-    const TILE_COUNT = 32;
-    const TILE_SIZE = 2.2;
-    const TILE_HEIGHT = 0.6;
-    const BOARD_RADIUS = (8 * TILE_SIZE) / 2; // 8.8
+      /* =====================================================================
+       * 3. GAME STATE & 32-TILE (9x9 PERIMETER) GEOMETRY
+       * ===================================================================== */
+      const TILE_COUNT = 32;
+      const TILE_SIZE = 2.2;
+      const TILE_HEIGHT = 0.6;
+      const BOARD_RADIUS = (8 * TILE_SIZE) / 2; // 8.8
+      const DICE_REST_Y = 0.85;
 
-    function getTilePosition(index) {
-      // 9 tiles per side including corners (indices 0..8, 8..16, 16..24, 24..31/0)
-      const s = TILE_SIZE;
-      const r = BOARD_RADIUS;
-      if (index < 8) {
-        return { x: r - index * s, z: r, side: 0 };
-      } else if (index < 16) {
-        return { x: -r, z: r - (index - 8) * s, side: 1 };
-      } else if (index < 24) {
-        return { x: -r + (index - 16) * s, z: -r, side: 2 };
-      } else {
+      function getTilePosition(index) {
+        const s = TILE_SIZE;
+        const r = BOARD_RADIUS;
+        if (index < 8) return { x: r - index * s, z: r, side: 0 };
+        if (index < 16) return { x: -r, z: r - (index - 8) * s, side: 1 };
+        if (index < 24) return { x: -r + (index - 16) * s, z: -r, side: 2 };
         return { x: r, z: -r + (index - 24) * s, side: 3 };
       }
-    }
 
-    let state = {
-      themeId: 'world',
-      mode: 'ai', // 'ai' | 'pvp'
-      started: false,
-      currentPlayer: 0,
-      isBusy: false,
-      gameOver: false,
-      players: [],
-      tiles: [], // { owner: null|0|1, tier: 0..3 } (0 = Flag/Land, 1 = Villa, 2 = Building, 3 = Landmark)
-      pendingModal: null
-    };
-
-    function getTheme() {
-      return THEMES[state.themeId];
-    }
-
-    function initGameState() {
-      const t = getTheme();
-      state.currentPlayer = 0;
-      state.isBusy = false;
-      state.gameOver = false;
-      state.pendingModal = null;
-      state.tiles = Array.from({ length: TILE_COUNT }, () => ({ owner: null, tier: 0 }));
-      state.players = [
-        {
-          id: 0,
-          name: '플레이어 1',
-          isAI: false,
-          money: t.startCash,
-          pos: 0,
-          skipTurn: 0
-        },
-        {
-          id: 1,
-          name: state.mode === 'ai' ? 'AI 봇' : '플레이어 2',
-          isAI: state.mode === 'ai',
-          money: t.startCash,
-          pos: 0,
-          skipTurn: 0
-        }
-      ];
-    }
-
-    /*************************************************************************
-     * 4. THREE.JS SCENE SETUP
-     *************************************************************************/
-    const container = document.getElementById('canvas-container');
-    const scene = new THREE.Scene();
-
-    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 180);
-    const DEFAULT_CAM_POS = new THREE.Vector3(18, 22, 23);
-    camera.position.copy(DEFAULT_CAM_POS);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(renderer.domElement);
-
-    const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.maxPolarAngle = Math.PI / 2.2;
-    controls.minPolarAngle = 0.3;
-    controls.minDistance = 12;
-    controls.maxDistance = 52;
-    controls.target.set(0, 0.2, 0);
-    controls.update();
-
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
-    scene.add(ambientLight);
-
-    const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.9);
-    dirLight.position.set(16, 28, 14);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.camera.near = 5;
-    dirLight.shadow.camera.far = 70;
-    const d = 16;
-    dirLight.shadow.camera.left = -d;
-    dirLight.shadow.camera.right = d;
-    dirLight.shadow.camera.top = d;
-    dirLight.shadow.camera.bottom = -d;
-    dirLight.shadow.bias = -0.0005;
-    scene.add(dirLight);
-
-    // Groups for hot-swappable theme rendering
-    const boardGroup = new THREE.Group();
-    const dioramaGroup = new THREE.Group();
-    const buildingsGroup = new THREE.Group();
-    const tokensGroup = new THREE.Group();
-    const diceGroup = new THREE.Group();
-    scene.add(boardGroup, dioramaGroup, buildingsGroup, tokensGroup, diceGroup);
-
-    let tileMeshes = [];
-    let tileLabelMeshes = [];
-    let ownerStripMeshes = [];
-    let buildingMeshes = new Array(TILE_COUNT).fill(null);
-    let tokenMeshes = [];
-    let animCallbacks = [];
-    let dice3D = [];
-
-    // Helper: create crisp canvas texture for tile top
-    function createTileCanvasTexture(tileData, owner, tier, theme) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-
-      // Card base
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 256, 256);
-
-      // Header strip
-      ctx.fillStyle = tileData.accent;
-      ctx.fillRect(0, 0, 256, 62);
-
-      // Border
-      ctx.strokeStyle = owner !== null ? theme.playerHex[owner] : '#e2e8f0';
-      ctx.lineWidth = owner !== null ? 16 : 6;
-      ctx.strokeRect(0, 0, 256, 256);
-
-      // Icon for special tiles
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      if (tileData.type !== 'city') {
-        const iconMap = {
-          start: '🚩',
-          chance: '🃏',
-          island: theme.id === 'pocket' ? '🏥' : '🏝️',
-          bonus: theme.id === 'pocket' ? '🌿' : '✈️'
-        };
-        ctx.font = 'bold 46px sans-serif';
-        ctx.fillText(iconMap[tileData.type] || '⭐', 128, 32);
-      } else if (tier > 0) {
-        ctx.font = 'bold 30px sans-serif';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText('★'.repeat(tier), 128, 32);
-      }
-
-      // City / Tile Name
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 42px "Noto Sans KR", sans-serif';
-      ctx.fillText(tileData.name, 128, 128);
-
-      // Price / Subtitle
-      ctx.font = 'bold 30px "Noto Sans KR", sans-serif';
-      if (tileData.type === 'city') {
-        ctx.fillStyle = '#475569';
-        ctx.fillText(`${tileData.price} ${theme.currency}`, 128, 192);
-      } else {
-        ctx.fillStyle = tileData.accent;
-        const subMap = {
-          start: `+${theme.salary} 보너스`,
-          chance: '랜덤 이벤트',
-          island: '1턴 휴식',
-          bonus: `+${theme.bonusCash} 휴식`
-        };
-        ctx.fillText(subMap[tileData.type] || '', 128, 192);
-      }
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.anisotropy = 4;
-      return tex;
-    }
-
-    // Build / Rebuild the 3D Board for active theme
-    function buildBoard() {
-      const theme = getTheme();
-
-      // Sky & Fog & Lights
-      scene.background = new THREE.Color(theme.skyBg);
-      scene.fog = new THREE.Fog(theme.fogColor, 26, 60);
-      ambientLight.color.setHex(theme.ambientColor);
-      ambientLight.intensity = theme.ambientIntensity;
-      dirLight.color.setHex(theme.dirLightColor);
-      dirLight.intensity = theme.dirLightIntensity;
-
-      // Clear previous board
-      boardGroup.clear();
-      tileMeshes = [];
-      tileLabelMeshes = [];
-      ownerStripMeshes = [];
-
-      // Base platform underneath board
-      const baseGeo = new THREE.BoxGeometry(20.8, 0.85, 20.8);
-      const baseMat = new THREE.MeshStandardMaterial({ color: theme.boardBaseColor, roughness: 0.7 });
-      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-      baseMesh.position.y = -0.68;
-      baseMesh.receiveShadow = true;
-      boardGroup.add(baseMesh);
-
-      // Build 32 voxel tiles
-      for (let i = 0; i < TILE_COUNT; i++) {
-        const tData = theme.tiles[i];
-        const tState = state.tiles[i];
-        const pos = getTilePosition(i);
-
-        // Main tile voxel block
-        const geo = new THREE.BoxGeometry(TILE_SIZE - 0.14, TILE_HEIGHT, TILE_SIZE - 0.14);
-        const sideMat = new THREE.MeshStandardMaterial({ color: tData.color, roughness: 0.55 });
-        const topTex = createTileCanvasTexture(tData, tState.owner, tState.tier, theme);
-        const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.45 });
-
-        const mesh = new THREE.Mesh(geo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-        mesh.position.set(pos.x, 0, pos.z);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        boardGroup.add(mesh);
-
-        // Subtle owner color strip on inner edge
-        const stripGeo = new THREE.BoxGeometry(TILE_SIZE - 0.4, 0.14, 0.22);
-        const stripMat = new THREE.MeshStandardMaterial({
-          color: tState.owner !== null ? theme.playerColors[tState.owner] : 0xe2e8f0,
-          roughness: 0.4
-        });
-        const strip = new THREE.Mesh(stripGeo, stripMat);
-        strip.position.set(pos.x, TILE_HEIGHT / 2 + 0.02, pos.z);
-        if (pos.side === 0) strip.position.z -= (TILE_SIZE / 2 - 0.2);
-        if (pos.side === 1) { strip.rotation.y = Math.PI / 2; strip.position.x += (TILE_SIZE / 2 - 0.2); }
-        if (pos.side === 2) strip.position.z += (TILE_SIZE / 2 - 0.2);
-        if (pos.side === 3) { strip.rotation.y = Math.PI / 2; strip.position.x -= (TILE_SIZE / 2 - 0.2); }
-        strip.visible = tState.owner !== null;
-        boardGroup.add(strip);
-
-        tileMeshes.push(mesh);
-        tileLabelMeshes.push(topMat);
-        ownerStripMeshes.push(strip);
-      }
-    }
-
-    function refreshTileVisual(index) {
-      const theme = getTheme();
-      const tData = theme.tiles[index];
-      const tState = state.tiles[index];
-      const oldMat = tileLabelMeshes[index];
-      if (oldMat && oldMat.map) oldMat.map.dispose();
-      oldMat.map = createTileCanvasTexture(tData, tState.owner, tState.tier, theme);
-      oldMat.needsUpdate = true;
-
-      const strip = ownerStripMeshes[index];
-      if (tState.owner !== null) {
-        strip.visible = true;
-        strip.material.color.setHex(theme.playerColors[tState.owner]);
-      } else {
-        strip.visible = false;
-      }
-    }
-
-    // Center Voxel Diorama (Theme-specific!)
-    function addVoxelBox(parent, w, h, d, color, x, y, z, emissive = 0x000000) {
-      const geo = new THREE.BoxGeometry(w, h, d);
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.55,
-        emissive,
-        emissiveIntensity: emissive ? 0.35 : 0
-      });
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      parent.add(m);
-      return m;
-    }
-
-    function buildTree(parent, x, y, z, trunkColor = 0x78350f, leafColor = 0x22c55e) {
-      addVoxelBox(parent, 0.35, 0.8, 0.35, trunkColor, x, y + 0.4, z);
-      addVoxelBox(parent, 1.0, 0.7, 1.0, leafColor, x, y + 1.05, z);
-      addVoxelBox(parent, 0.65, 0.5, 0.65, leafColor, x, y + 1.55, z);
-    }
-
-    function buildDiorama() {
-      dioramaGroup.clear();
-      const theme = getTheme();
-
-      // Sunken Dice Arena floor in the open center of the 9x9 board
-      addVoxelBox(dioramaGroup, 14.8, 0.3, 14.8, theme.waterColor, 0, -0.18, 0);
-      addVoxelBox(dioramaGroup, 11.4, 0.35, 11.4, theme.islandBaseColor, 0, -0.05, 0);
-
-      // Raised arena rim framing the rolling pit so dice feel contained
-      const rimColor = theme.id === 'world' ? 0xe2e8f0 : 0xfef3c7;
-      addVoxelBox(dioramaGroup, 11.8, 0.38, 0.5, rimColor, 0, 0.18, 5.7);
-      addVoxelBox(dioramaGroup, 11.8, 0.38, 0.5, rimColor, 0, 0.18, -5.7);
-      addVoxelBox(dioramaGroup, 0.5, 0.38, 11.8, rimColor, 5.7, 0.18, 0);
-      addVoxelBox(dioramaGroup, 0.5, 0.38, 11.8, rimColor, -5.7, 0.18, 0);
-
-      // Corner decorations keeping the middle completely open for rolling dice
-      const corners = [[-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]];
-      corners.forEach(([cx, cz]) => {
-        if (theme.id === 'world') {
-          buildTree(dioramaGroup, cx, 0.12, cz, 0x78350f, 0x16a34a);
-          // Warm street lamp beside corner
-          const lx = cx > 0 ? cx - 1.15 : cx + 1.15;
-          addVoxelBox(dioramaGroup, 0.16, 1.3, 0.16, 0x475569, lx, 0.75, cz);
-          addVoxelBox(dioramaGroup, 0.32, 0.32, 0.32, 0xfef08a, lx, 1.5, cz, 0xfacc15);
-        } else {
-          buildTree(dioramaGroup, cx, 0.12, cz, 0x92400e, 0x4ade80);
-          const lx = cx > 0 ? cx - 1.15 : cx + 1.15;
-          addVoxelBox(dioramaGroup, 0.32, 0.9, 0.32, 0xef4444, lx, 0.55, cz);
-          addVoxelBox(dioramaGroup, 0.42, 0.28, 0.42, 0xfacc15, lx, 1.1, cz, 0xfacc15);
-        }
-      });
-
-      // Subtle center emblem flush with the arena floor
-      if (theme.id === 'world') {
-        addVoxelBox(dioramaGroup, 3.6, 0.04, 3.6, 0x38bdf8, 0, 0.14, 0);
-        addVoxelBox(dioramaGroup, 2.4, 0.05, 2.4, 0xfef3c7, 0, 0.145, 0);
-      } else {
-        addVoxelBox(dioramaGroup, 3.8, 0.04, 1.9, 0xef4444, 0, 0.14, -0.95);
-        addVoxelBox(dioramaGroup, 3.8, 0.04, 1.9, 0xffffff, 0, 0.14, 0.95);
-        addVoxelBox(dioramaGroup, 3.8, 0.05, 0.42, 0x1e293b, 0, 0.145, 0);
-        addVoxelBox(dioramaGroup, 0.95, 0.06, 0.95, 0xffffff, 0, 0.15, 0);
-      }
-    }
-
-    // Crisp 6-sided Dice Pip Textures
-    function createDieFaceTexture(val) {
-      const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 128;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 128, 128);
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(4, 4, 120, 120);
-
-      const pips = {
-        1: [[64, 64]],
-        2: [[34, 34], [94, 94]],
-        3: [[34, 34], [64, 64], [94, 94]],
-        4: [[34, 34], [94, 34], [34, 94], [94, 94]],
-        5: [[34, 34], [94, 34], [64, 64], [34, 94], [94, 94]],
-        6: [[34, 30], [94, 30], [34, 64], [94, 64], [34, 98], [94, 98]]
+      const state = {
+        themeId: 'world',
+        mode: 'ai',
+        started: false,
+        currentPlayer: 0,
+        isBusy: false,
+        gameOver: false,
+        players: [],
+        tiles: []
       };
-      ctx.fillStyle = val === 1 ? '#ef4444' : '#0f172a';
-      (pips[val] || []).forEach(([x, y]) => {
-        ctx.beginPath();
-        ctx.arc(x, y, val === 1 ? 15 : 11, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      return new THREE.CanvasTexture(c);
-    }
 
-    // Face mapping for BoxGeometry: [ +X(2), -X(5), +Y(1), -Y(6), +Z(3), -Z(4) ]
-    function getDieRotationForValue(val) {
-      switch (val) {
-        case 1: return { x: 0, y: 0, z: 0 };
-        case 6: return { x: Math.PI, y: 0, z: 0 };
-        case 2: return { x: 0, y: 0, z: Math.PI / 2 };
-        case 5: return { x: 0, y: 0, z: -Math.PI / 2 };
-        case 3: return { x: -Math.PI / 2, y: 0, z: 0 };
-        case 4: return { x: Math.PI / 2, y: 0, z: 0 };
-        default: return { x: 0, y: 0, z: 0 };
+      function getTheme() {
+        return THEMES[state.themeId];
       }
-    }
 
-    // 3D Voxel Dice sitting inside the Center Arena
-    const DICE_REST_Y = 0.85;
-    function build3DDice() {
-      diceGroup.clear();
-      dice3D = [];
-      const faceOrder = [2, 5, 1, 6, 3, 4];
-      const mats = faceOrder.map((v) => new THREE.MeshStandardMaterial({ map: createDieFaceTexture(v), roughness: 0.25 }));
-
-      for (let i = 0; i < 2; i++) {
-        const g = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.35, 1.35), mats);
-        g.position.set(i === 0 ? -1.35 : 1.35, DICE_REST_Y, 0);
-        g.castShadow = true;
-        g.receiveShadow = true;
-        diceGroup.add(g);
-        dice3D.push(g);
+      function initGameState() {
+        const t = getTheme();
+        state.currentPlayer = 0;
+        state.isBusy = false;
+        state.gameOver = false;
+        state.tiles = Array.from({ length: TILE_COUNT }, () => ({ owner: null, tier: 0 }));
+        state.players = [
+          { id: 0, name: '플레이어 1', isAI: false, money: t.startCash, pos: 0, skipTurn: 0 },
+          { id: 1, name: state.mode === 'ai' ? 'AI 봇' : '플레이어 2', isAI: state.mode === 'ai', money: t.startCash, pos: 0, skipTurn: 0 }
+        ];
       }
-    }
 
-    // Build cute multi-cube voxel player token
-    function createTokenMesh(colorHex) {
-      const group = new THREE.Group();
-      // Body
-      addVoxelBox(group, 0.62, 0.55, 0.62, colorHex, 0, 0.45, 0);
-      // Head
-      addVoxelBox(group, 0.48, 0.44, 0.48, 0xfde68a, 0, 0.92, 0);
-      // Hat / Crest
-      addVoxelBox(group, 0.54, 0.16, 0.54, colorHex, 0, 1.2, 0);
-      // Eyes
-      addVoxelBox(group, 0.09, 0.09, 0.06, 0x0f172a, -0.12, 0.94, 0.25);
-      addVoxelBox(group, 0.09, 0.09, 0.06, 0x0f172a, 0.12, 0.94, 0.25);
-      // Base shadow pad
-      addVoxelBox(group, 0.72, 0.12, 0.72, 0xffffff, 0, 0.12, 0);
-      return group;
-    }
+      /* =====================================================================
+       * 4. THREE.JS SCENE (Initialized on window load)
+       * ===================================================================== */
+      let scene, camera, renderer, controls;
+      let ambientLight, dirLight;
+      let boardGroup, dioramaGroup, buildingsGroup, tokensGroup, diceGroup;
+      let tileLabelMeshes = [];
+      let ownerStripMeshes = [];
+      let buildingMeshes = new Array(TILE_COUNT).fill(null);
+      let tokenMeshes = [];
+      let dice3D = [];
+      let animCallbacks = [];
+      const DEFAULT_CAM_POS = { x: 18, y: 22, z: 23 };
 
-    function buildTokens() {
-    // Building Tiers: 0 = Owned Flag, 1 = Villa, 2 = Building, 3 = Landmark Tower
-    function createBuildingMesh(tier, owner) {
-      const theme = getTheme();
-      const g = new THREE.Group();
-      const c1 = theme.buildingColors[1][owner];
-      const c2 = theme.buildingColors[2][owner];
-      const c3 = theme.buildingColors[3][owner];
-      const pCol = theme.playerColors[owner];
+      function addVoxelBox(parent, w, h, d, color, x, y, z, emissive = 0x000000) {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const mat = new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.52,
+          emissive,
+          emissiveIntensity: emissive ? 0.35 : 0
+        });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        parent.add(m);
+        return m;
+      }
 
-      if (tier === 0) {
-        // Owned Land: Cute 3D Voxel Flag
-        addVoxelBox(g, 0.36, 0.1, 0.36, 0xe2e8f0, 0, 0.05, 0);
-        addVoxelBox(g, 0.08, 0.95, 0.08, 0x475569, -0.06, 0.52, 0);
-        addVoxelBox(g, 0.44, 0.3, 0.08, pCol, 0.18, 0.82, 0);
-      } else if (tier === 1) {
-        // Level 1: Villa Cottage with roof, walls, and door
-        addVoxelBox(g, 0.72, 0.52, 0.72, 0xf8fafc, 0, 0.26, 0);
-        addVoxelBox(g, 0.86, 0.22, 0.86, c1, 0, 0.62, 0);
-        addVoxelBox(g, 0.6, 0.2, 0.6, c1, 0, 0.82, 0);
-        addVoxelBox(g, 0.18, 0.28, 0.06, 0x78350f, 0, 0.14, 0.37);
-      } else if (tier === 2) {
-        // Level 2: Multi-story Building with grid windows
-        addVoxelBox(g, 0.82, 1.35, 0.82, c2, 0, 0.675, 0);
-        addVoxelBox(g, 0.9, 0.16, 0.9, 0xf8fafc, 0, 1.42, 0);
-        for (let wy = 0.45; wy <= 1.05; wy += 0.38) {
-          addVoxelBox(g, 0.18, 0.18, 0.06, 0xfef08a, -0.2, wy, 0.42, 0xfacc15);
-          addVoxelBox(g, 0.18, 0.18, 0.06, 0xfef08a, 0.2, wy, 0.42, 0xfacc15);
+      function buildTree(parent, x, y, z, trunkColor = 0x78350f, leafColor = 0x16a34a) {
+        addVoxelBox(parent, 0.34, 0.78, 0.34, trunkColor, x, y + 0.39, z);
+        addVoxelBox(parent, 0.96, 0.65, 0.96, leafColor, x, y + 1.0, z);
+        addVoxelBox(parent, 0.62, 0.45, 0.62, leafColor, x, y + 1.48, z);
+      }
+
+      function createTileCanvasTexture(tileData, owner, tier, theme) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 256, 256);
+
+        ctx.fillStyle = tileData.accent;
+        ctx.fillRect(0, 0, 256, 62);
+
+        ctx.strokeStyle = owner !== null ? theme.playerHex[owner] : '#e2e8f0';
+        ctx.lineWidth = owner !== null ? 16 : 6;
+        ctx.strokeRect(0, 0, 256, 256);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (tileData.type !== 'city') {
+          const iconMap = {
+            start: '🚩',
+            chance: '🃏',
+            island: theme.id === 'pocket' ? '🏥' : '🏝️',
+            bonus: theme.id === 'pocket' ? '♨️' : '🎁',
+            travel: theme.id === 'pocket' ? '🕊️' : '✈️'
+          };
+          ctx.font = 'bold 44px sans-serif';
+          ctx.fillText(iconMap[tileData.type] || '⭐', 128, 32);
+        } else if (tier > 0) {
+          ctx.font = 'bold 30px sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('★'.repeat(tier), 128, 32);
         }
-      } else if (tier >= 3) {
-        // Level 3: Tall Ornate Landmark Tower with spire crystal
-        addVoxelBox(g, 0.96, 0.85, 0.96, c2, 0, 0.425, 0);
-        addVoxelBox(g, 1.05, 0.14, 1.05, 0xf8fafc, 0, 0.9, 0);
-        addVoxelBox(g, 0.68, 0.95, 0.68, c1, 0, 1.45, 0);
-        addVoxelBox(g, 0.78, 0.12, 0.78, c3, 0, 1.98, 0);
-        addVoxelBox(g, 0.36, 0.65, 0.36, c3, 0, 2.35, 0, c3);
-        addVoxelBox(g, 0.22, 0.22, 0.22, 0xffffff, 0, 2.82, 0, c3);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillText(tileData.name, 128, 128);
+
+        ctx.font = 'bold 28px sans-serif';
+        if (tileData.type === 'city') {
+          ctx.fillStyle = '#475569';
+          ctx.fillText(tileData.price + ' ' + theme.currency, 128, 192);
+        } else {
+          ctx.fillStyle = tileData.accent;
+          const subMap = {
+            start: '+' + theme.salary + ' 월급',
+            chance: '랜덤 카드',
+            island: '1턴 휴식',
+            bonus: '+' + theme.bonusCash + ' 보너스',
+            travel: '랜덤 이동'
+          };
+          ctx.fillText(subMap[tileData.type] || '', 128, 192);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
       }
-      return g;
-    }
 
-    function updateBuildingVisual(index, animateRise = false) {
-      if (buildingMeshes[index]) {
-        buildingsGroup.remove(buildingMeshes[index]);
-        buildingMeshes[index] = null;
+      function buildBoard() {
+        const theme = getTheme();
+        scene.background = new THREE.Color(theme.skyBg);
+        scene.fog = new THREE.Fog(theme.fogColor, 28, 65);
+        boardGroup.clear();
+        tileLabelMeshes = [];
+        ownerStripMeshes = [];
+
+        // Solid outer platform
+        const baseMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(20.6, 0.85, 20.6),
+          new THREE.MeshStandardMaterial({ color: theme.boardBaseColor, roughness: 0.72 })
+        );
+        baseMesh.position.y = -0.68;
+        baseMesh.receiveShadow = true;
+        boardGroup.add(baseMesh);
+
+        for (let i = 0; i < TILE_COUNT; i++) {
+          const tData = theme.tiles[i];
+          const tState = state.tiles[i];
+          const pos = getTilePosition(i);
+
+          const geo = new THREE.BoxGeometry(TILE_SIZE - 0.14, TILE_HEIGHT, TILE_SIZE - 0.14);
+          const sideMat = new THREE.MeshStandardMaterial({ color: tData.color, roughness: 0.55 });
+          const topTex = createTileCanvasTexture(tData, tState.owner, tState.tier, theme);
+          const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.45 });
+
+          const mesh = new THREE.Mesh(geo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+          mesh.position.set(pos.x, 0, pos.z);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          boardGroup.add(mesh);
+
+          // Inner color strip showing ownership
+          const strip = new THREE.Mesh(
+            new THREE.BoxGeometry(TILE_SIZE - 0.45, 0.14, 0.22),
+            new THREE.MeshStandardMaterial({
+              color: tState.owner !== null ? theme.playerColors[tState.owner] : 0xe2e8f0,
+              roughness: 0.4
+            })
+          );
+          strip.position.set(pos.x, TILE_HEIGHT / 2 + 0.02, pos.z);
+          if (pos.side === 0) strip.position.z -= (TILE_SIZE / 2 - 0.22);
+          if (pos.side === 1) { strip.rotation.y = Math.PI / 2; strip.position.x += (TILE_SIZE / 2 - 0.22); }
+          if (pos.side === 2) strip.position.z += (TILE_SIZE / 2 - 0.22);
+          if (pos.side === 3) { strip.rotation.y = Math.PI / 2; strip.position.x -= (TILE_SIZE / 2 - 0.22); }
+          strip.visible = tState.owner !== null;
+          boardGroup.add(strip);
+
+          tileLabelMeshes.push(topMat);
+          ownerStripMeshes.push(strip);
+        }
       }
-      const tState = state.tiles[index];
-      if (tState.owner === null) return;
 
-      const mesh = createBuildingMesh(tState.tier, tState.owner);
-      const pos = getTilePosition(index);
-      // Place building on outer corner of the tile so it doesn't cover the text
-      let bx = pos.x, bz = pos.z;
-      if (pos.side === 0) bz += 0.62;
-      else if (pos.side === 1) bx -= 0.62;
-      else if (pos.side === 2) bz -= 0.62;
-      else bx += 0.62;
+      function refreshTileVisual(index) {
+        const theme = getTheme();
+        const tData = theme.tiles[index];
+        const tState = state.tiles[index];
+        const mat = tileLabelMeshes[index];
+        if (!mat) return;
+        if (mat.map) mat.map.dispose();
+        mat.map = createTileCanvasTexture(tData, tState.owner, tState.tier, theme);
+        mat.needsUpdate = true;
 
-      mesh.position.set(bx, TILE_HEIGHT / 2, bz);
-      buildingsGroup.add(mesh);
-      buildingMeshes[index] = mesh;
+        const strip = ownerStripMeshes[index];
+        if (strip) {
+          strip.visible = tState.owner !== null;
+          if (tState.owner !== null) strip.material.color.setHex(theme.playerColors[tState.owner]);
+        }
+      }
 
-      if (animateRise) {
-        mesh.scale.set(0.1, 0.05, 0.1);
-        const start = performance.now();
-        animCallbacks.push((now) => {
-          const t = Math.min((now - start) / 420, 1);
-          const ease = 1 - Math.pow(1 - t, 3);
-          const bounce = t > 0.7 ? Math.sin((t - 0.7) * Math.PI * 3.3) * 0.18 : 0;
-          mesh.scale.set(ease, Math.max(0.05, ease + bounce), ease);
-          if (t >= 1) { mesh.scale.set(1, 1, 1); return true; }
-          return false;
+      function buildDiorama() {
+        dioramaGroup.clear();
+        const theme = getTheme();
+
+        // Sunken dice arena in the open middle of the 9x9 board
+        addVoxelBox(dioramaGroup, 15.0, 0.3, 15.0, theme.waterColor, 0, -0.18, 0);
+        addVoxelBox(dioramaGroup, 11.4, 0.34, 11.4, theme.islandBaseColor, 0, -0.05, 0);
+
+        // Raised rim framing the rolling pit
+        addVoxelBox(dioramaGroup, 11.8, 0.36, 0.5, theme.rimColor, 0, 0.18, 5.7);
+        addVoxelBox(dioramaGroup, 11.8, 0.36, 0.5, theme.rimColor, 0, 0.18, -5.7);
+        addVoxelBox(dioramaGroup, 0.5, 0.36, 11.8, theme.rimColor, 5.7, 0.18, 0);
+        addVoxelBox(dioramaGroup, 0.5, 0.36, 11.8, theme.rimColor, -5.7, 0.18, 0);
+
+        // Corner voxel trees & lamps
+        const corners = [[-4.7, -4.7], [4.7, -4.7], [-4.7, 4.7], [4.7, 4.7]];
+        corners.forEach(([cx, cz]) => {
+          buildTree(dioramaGroup, cx, 0.12, cz, 0x78350f, theme.id === 'world' ? 0x16a34a : 0x22c55e);
+          const lx = cx > 0 ? cx - 1.1 : cx + 1.1;
+          addVoxelBox(dioramaGroup, 0.18, 1.2, 0.18, 0x475569, lx, 0.72, cz);
+          addVoxelBox(dioramaGroup, 0.34, 0.34, 0.34, 0xfef08a, lx, 1.44, cz, 0xfacc15);
+        });
+
+        // Subtle flush floor emblem
+        if (theme.id === 'world') {
+          addVoxelBox(dioramaGroup, 3.6, 0.04, 3.6, 0x38bdf8, 0, 0.13, 0);
+          addVoxelBox(dioramaGroup, 2.3, 0.05, 2.3, 0xfef3c7, 0, 0.135, 0);
+        } else {
+          addVoxelBox(dioramaGroup, 3.8, 0.04, 1.9, 0xef4444, 0, 0.13, -0.95);
+          addVoxelBox(dioramaGroup, 3.8, 0.04, 1.9, 0xffffff, 0, 0.13, 0.95);
+          addVoxelBox(dioramaGroup, 3.8, 0.05, 0.42, 0x1e293b, 0, 0.135, 0);
+          addVoxelBox(dioramaGroup, 0.95, 0.06, 0.95, 0xffffff, 0, 0.14, 0);
+        }
+      }
+
+      function createDieFaceTexture(val) {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, 120, 120);
+
+        const pips = {
+          1: [[64, 64]],
+          2: [[34, 34], [94, 94]],
+          3: [[34, 34], [64, 64], [94, 94]],
+          4: [[34, 34], [94, 34], [34, 94], [94, 94]],
+          5: [[34, 34], [94, 34], [64, 64], [34, 94], [94, 94]],
+          6: [[34, 30], [94, 30], [34, 64], [94, 64], [34, 98], [94, 98]]
+        };
+        ctx.fillStyle = val === 1 ? '#ef4444' : '#0f172a';
+        (pips[val] || []).forEach(([x, y]) => {
+          ctx.beginPath();
+          ctx.arc(x, y, val === 1 ? 15 : 11, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        return new THREE.CanvasTexture(c);
+      }
+
+      // BoxGeometry face order: [+X(2), -X(5), +Y(1), -Y(6), +Z(3), -Z(4)]
+      function getDieRotationForValue(val) {
+        switch (val) {
+          case 1: return { x: 0, y: 0, z: 0 };
+          case 6: return { x: Math.PI, y: 0, z: 0 };
+          case 2: return { x: 0, y: 0, z: Math.PI / 2 };
+          case 5: return { x: 0, y: 0, z: -Math.PI / 2 };
+          case 3: return { x: -Math.PI / 2, y: 0, z: 0 };
+          case 4: return { x: Math.PI / 2, y: 0, z: 0 };
+          default: return { x: 0, y: 0, z: 0 };
+        }
+      }
+
+      function build3DDice() {
+        diceGroup.clear();
+        dice3D = [];
+        const faceOrder = [2, 5, 1, 6, 3, 4];
+        const mats = faceOrder.map((v) => new THREE.MeshStandardMaterial({ map: createDieFaceTexture(v), roughness: 0.28 }));
+        for (let i = 0; i < 2; i++) {
+          const die = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.38, 1.38), mats);
+          die.position.set(i === 0 ? -1.4 : 1.4, DICE_REST_Y, 0);
+          die.castShadow = true;
+          die.receiveShadow = true;
+          diceGroup.add(die);
+          dice3D.push(die);
+        }
+      }
+
+      function createTokenMesh(colorHex) {
+        const g = new THREE.Group();
+        addVoxelBox(g, 0.72, 0.12, 0.72, 0xffffff, 0, 0.06, 0);
+        addVoxelBox(g, 0.6, 0.56, 0.6, colorHex, 0, 0.4, 0);
+        addVoxelBox(g, 0.48, 0.44, 0.48, 0xfde68a, 0, 0.9, 0);
+        addVoxelBox(g, 0.54, 0.16, 0.54, colorHex, 0, 1.18, 0);
+        addVoxelBox(g, 0.09, 0.09, 0.06, 0x0f172a, -0.12, 0.92, 0.25);
+        addVoxelBox(g, 0.09, 0.09, 0.06, 0x0f172a, 0.12, 0.92, 0.25);
+        return g;
+      }
+
+      function buildTokens() {
+        tokensGroup.clear();
+        tokenMeshes = [];
+        const theme = getTheme();
+        state.players.forEach((p, idx) => {
+          const mesh = createTokenMesh(theme.playerColors[idx]);
+          const dest = getTilePosition(p.pos);
+          const offX = idx === 0 ? -0.42 : 0.42;
+          const offZ = idx === 0 ? 0.25 : -0.25;
+          mesh.position.set(dest.x + offX, TILE_HEIGHT / 2, dest.z + offZ);
+          tokensGroup.add(mesh);
+          tokenMeshes.push(mesh);
         });
       }
-    }
 
-    function rebuildAllBuildings() {
-      buildingsGroup.clear();
-      buildingMeshes = new Array(TILE_COUNT).fill(null);
-      for (let i = 0; i < TILE_COUNT; i++) {
-        updateBuildingVisual(i, false);
+      // 4-Stage Voxel Buildings: 0=Flag, 1=Villa, 2=Building, 3=Landmark
+      function createBuildingMesh(tier, owner) {
+        const theme = getTheme();
+        const g = new THREE.Group();
+        const c1 = theme.buildingColors[1][owner];
+        const c2 = theme.buildingColors[2][owner];
+        const c3 = theme.buildingColors[3][owner];
+        const pCol = theme.playerColors[owner];
+
+        if (tier === 0) {
+          addVoxelBox(g, 0.36, 0.1, 0.36, 0xe2e8f0, 0, 0.05, 0);
+          addVoxelBox(g, 0.08, 0.95, 0.08, 0x475569, -0.06, 0.52, 0);
+          addVoxelBox(g, 0.44, 0.3, 0.08, pCol, 0.18, 0.82, 0);
+        } else if (tier === 1) {
+          addVoxelBox(g, 0.72, 0.52, 0.72, 0xf8fafc, 0, 0.26, 0);
+          addVoxelBox(g, 0.86, 0.22, 0.86, c1, 0, 0.62, 0);
+          addVoxelBox(g, 0.6, 0.2, 0.6, c1, 0, 0.82, 0);
+          addVoxelBox(g, 0.18, 0.28, 0.06, 0x78350f, 0, 0.14, 0.37);
+        } else if (tier === 2) {
+          addVoxelBox(g, 0.82, 1.35, 0.82, c2, 0, 0.675, 0);
+          addVoxelBox(g, 0.9, 0.16, 0.9, 0xf8fafc, 0, 1.42, 0);
+          for (let wy = 0.45; wy <= 1.05; wy += 0.38) {
+            addVoxelBox(g, 0.18, 0.18, 0.06, 0xfef08a, -0.2, wy, 0.42, 0xfacc15);
+            addVoxelBox(g, 0.18, 0.18, 0.06, 0xfef08a, 0.2, wy, 0.42, 0xfacc15);
+          }
+        } else {
+          addVoxelBox(g, 0.96, 0.85, 0.96, c2, 0, 0.425, 0);
+          addVoxelBox(g, 1.05, 0.14, 1.05, 0xf8fafc, 0, 0.9, 0);
+          addVoxelBox(g, 0.68, 0.95, 0.68, c1, 0, 1.45, 0);
+          addVoxelBox(g, 0.78, 0.12, 0.78, c3, 0, 1.98, 0);
+          addVoxelBox(g, 0.36, 0.65, 0.36, c3, 0, 2.35, 0, c3);
+          addVoxelBox(g, 0.22, 0.22, 0.22, 0xffffff, 0, 2.82, 0, c3);
+        }
+        return g;
       }
-    }
 
-    function applyThemeVisuals() {
-      buildBoard();
-      buildDiorama();
-      buildTokens();
-      rebuildAllBuildings();
-      build3DDice();
-      updateHUD();
-    }
+      function updateBuildingVisual(index, animateRise) {
+        if (buildingMeshes[index]) {
+          buildingsGroup.remove(buildingMeshes[index]);
+          buildingMeshes[index] = null;
+        }
+        const tState = state.tiles[index];
+        if (tState.owner === null) return;
 
-    /*************************************************************************
-     * 5. ANIMATIONS (Parabolic Hop, Dice Tumble, Render Loop)
-     *************************************************************************/
-    function animateHop(playerIdx, targetTileIdx) {
-      return new Promise((resolve) => {
-        const mesh = tokenMeshes[playerIdx];
-        const startPos = mesh.position.clone();
-        const dest = getTilePosition(targetTileIdx);
-        const offset = playerIdx === 0 ? -0.45 : 0.45;
-        const endPos = new THREE.Vector3(dest.x + offset, TILE_HEIGHT / 2, dest.z + (playerIdx === 0 ? 0.35 : -0.35));
+        const mesh = createBuildingMesh(tState.tier, tState.owner);
+        const pos = getTilePosition(index);
+        let bx = pos.x, bz = pos.z;
+        if (pos.side === 0) bz += 0.62;
+        else if (pos.side === 1) bx -= 0.62;
+        else if (pos.side === 2) bz -= 0.62;
+        else bx += 0.62;
 
-        const startTime = performance.now();
-        const duration = 240;
-        Sound.hop();
+        mesh.position.set(bx, TILE_HEIGHT / 2, bz);
+        buildingsGroup.add(mesh);
+        buildingMeshes[index] = mesh;
 
-        animCallbacks.push((now) => {
-          const t = Math.min((now - startTime) / duration, 1);
-          mesh.position.x = startPos.x + (endPos.x - startPos.x) * t;
-          mesh.position.z = startPos.z + (endPos.z - startPos.z) * t;
-          mesh.position.y = TILE_HEIGHT / 2 + Math.sin(t * Math.PI) * 1.45;
-          if (t >= 1) {
-            mesh.position.copy(endPos);
-            resolve();
-            return true;
-          }
-          return false;
-        });
-      });
-    }
-
-    function animateDiceRoll(d1, d2) {
-      return new Promise((resolve) => {
-        Sound.dice();
-        const start = performance.now();
-        const duration = 950;
-        const el1 = document.getElementById('die-1');
-        const el2 = document.getElementById('die-2');
-        const targetRot1 = getDieRotationForValue(d1);
-        const targetRot2 = getDieRotationForValue(d2);
-        const endPos1 = { x: -1.35 + (Math.random() - 0.5) * 1.4, z: (Math.random() - 0.5) * 1.8 };
-        const endPos2 = { x: 1.35 + (Math.random() - 0.5) * 1.4, z: (Math.random() - 0.5) * 1.8 };
-        const startPos1 = { x: dice3D[0].position.x, z: dice3D[0].position.z };
-        const startPos2 = { x: dice3D[1].position.x, z: dice3D[1].position.z };
-        let lastFlip = 0;
-
-        animCallbacks.push((now) => {
-          const t = Math.min((now - start) / duration, 1);
-          if (now - lastFlip > 70 && t < 0.85) {
-            el1.textContent = Math.floor(Math.random() * 6) + 1;
-            el2.textContent = Math.floor(Math.random() * 6) + 1;
-            lastFlip = now;
-          }
-
-          // Parabolic bounce decay inside the center arena
-          const bounceY = Math.abs(Math.sin(t * Math.PI * 3.0)) * (1 - t) * 4.2;
-          const easeOut = 1 - Math.pow(1 - t, 3);
-
-          const targets = [
-            { d: dice3D[0], sp: startPos1, ep: endPos1, rot: targetRot1 },
-            { d: dice3D[1], sp: startPos2, ep: endPos2, rot: targetRot2 }
-          ];
-
-          targets.forEach((item, idx) => {
-            item.d.position.x = item.sp.x + (item.ep.x - item.sp.x) * easeOut;
-            item.d.position.z = item.sp.z + (item.ep.z - item.sp.z) * easeOut;
-            item.d.position.y = DICE_REST_Y + bounceY;
-            if (t < 0.82) {
-              item.d.rotation.x += 0.28 + idx * 0.05;
-              item.d.rotation.y += 0.22;
-              item.d.rotation.z += 0.16;
-            } else {
-              // Smoothly settle exact rolled pip face UP (+Y)
-              const st = (t - 0.82) / 0.18;
-              item.d.rotation.x += (item.rot.x - item.d.rotation.x) * st;
-              item.d.rotation.y += (item.rot.y - item.d.rotation.y) * st;
-              item.d.rotation.z += (item.rot.z - item.d.rotation.z) * st;
+        if (animateRise) {
+          mesh.scale.set(0.1, 0.05, 0.1);
+          const start = performance.now();
+          animCallbacks.push((now) => {
+            const t = Math.min((now - start) / 420, 1);
+            const ease = 1 - Math.pow(1 - t, 3);
+            const bounce = t > 0.7 ? Math.sin((t - 0.7) * Math.PI * 3.3) * 0.18 : 0;
+            mesh.scale.set(ease, Math.max(0.05, ease + bounce), ease);
+            if (t >= 1) {
+              mesh.scale.set(1, 1, 1);
+              return true;
             }
+            return false;
           });
+        }
+      }
 
-          if (t >= 1) {
-            el1.textContent = d1;
-            el2.textContent = d2;
-            dice3D[0].rotation.set(targetRot1.x, targetRot1.y, targetRot1.z);
-            dice3D[1].rotation.set(targetRot2.x, targetRot2.y, targetRot2.z);
-            dice3D[0].position.y = DICE_REST_Y;
-            dice3D[1].position.y = DICE_REST_Y;
-            resolve();
+      function rebuildAllBuildings() {
+        buildingsGroup.clear();
+        buildingMeshes = new Array(TILE_COUNT).fill(null);
+        for (let i = 0; i < TILE_COUNT; i++) {
+          updateBuildingVisual(i, false);
+        }
+      }
+
+      function applyThemeVisuals() {
+        if (!scene) return;
+        buildBoard();
+        buildDiorama();
+        buildTokens();
+        rebuildAllBuildings();
+        build3DDice();
+        updateHUD();
+      }
+
+      /* =====================================================================
+       * 5. ANIMATIONS (Parabolic Hop & Real Bouncing Dice)
+       * ===================================================================== */
+      function animateHop(playerIdx, targetTileIdx) {
+        return new Promise((resolve) => {
+          const mesh = tokenMeshes[playerIdx];
+          if (!mesh) return resolve();
+          const startPos = mesh.position.clone();
+          const dest = getTilePosition(targetTileIdx);
+          const offX = playerIdx === 0 ? -0.42 : 0.42;
+          const offZ = playerIdx === 0 ? 0.25 : -0.25;
+          const endPos = new THREE.Vector3(dest.x + offX, TILE_HEIGHT / 2, dest.z + offZ);
+          const startTime = performance.now();
+          const duration = 220;
+          Sound.hop();
+
+          animCallbacks.push((now) => {
+            const t = Math.min((now - startTime) / duration, 1);
+            mesh.position.x = startPos.x + (endPos.x - startPos.x) * t;
+            mesh.position.z = startPos.z + (endPos.z - startPos.z) * t;
+            mesh.position.y = TILE_HEIGHT / 2 + Math.sin(t * Math.PI) * 1.45;
+            if (t >= 1) {
+              mesh.position.copy(endPos);
+              resolve();
+              return true;
+            }
+            return false;
+          });
+        });
+      }
+
+      function animateDiceRoll(d1, d2) {
+        return new Promise((resolve) => {
+          Sound.dice();
+          const start = performance.now();
+          const duration = 900;
+          const el1 = document.getElementById('die-1');
+          const el2 = document.getElementById('die-2');
+          const rot1 = getDieRotationForValue(d1);
+          const rot2 = getDieRotationForValue(d2);
+          const end1 = { x: -1.4 + (Math.random() - 0.5) * 1.2, z: (Math.random() - 0.5) * 1.6 };
+          const end2 = { x: 1.4 + (Math.random() - 0.5) * 1.2, z: (Math.random() - 0.5) * 1.6 };
+          const s1 = { x: dice3D[0].position.x, z: dice3D[0].position.z };
+          const s2 = { x: dice3D[1].position.x, z: dice3D[1].position.z };
+          let lastFlip = 0;
+
+          animCallbacks.push((now) => {
+            const t = Math.min((now - start) / duration, 1);
+            if (now - lastFlip > 70 && t < 0.85) {
+              el1.textContent = Math.floor(Math.random() * 6) + 1;
+              el2.textContent = Math.floor(Math.random() * 6) + 1;
+              lastFlip = now;
+            }
+            const bounceY = Math.abs(Math.sin(t * Math.PI * 3.0)) * (1 - t) * 4.2;
+            const easeOut = 1 - Math.pow(1 - t, 3);
+
+            [
+              { d: dice3D[0], sp: s1, ep: end1, rot: rot1 },
+              { d: dice3D[1], sp: s2, ep: end2, rot: rot2 }
+            ].forEach((item, idx) => {
+              item.d.position.x = item.sp.x + (item.ep.x - item.sp.x) * easeOut;
+              item.d.position.z = item.sp.z + (item.ep.z - item.sp.z) * easeOut;
+              item.d.position.y = DICE_REST_Y + bounceY;
+              if (t < 0.82) {
+                item.d.rotation.x += 0.28 + idx * 0.04;
+                item.d.rotation.y += 0.22;
+                item.d.rotation.z += 0.16;
+              } else {
+                const st = (t - 0.82) / 0.18;
+                item.d.rotation.x += (item.rot.x - item.d.rotation.x) * st;
+                item.d.rotation.y += (item.rot.y - item.d.rotation.y) * st;
+                item.d.rotation.z += (item.rot.z - item.d.rotation.z) * st;
+              }
+            });
+
+            if (t >= 1) {
+              el1.textContent = d1;
+              el2.textContent = d2;
+              dice3D[0].rotation.set(rot1.x, rot1.y, rot1.z);
+              dice3D[1].rotation.set(rot2.x, rot2.y, rot2.z);
+              dice3D[0].position.y = DICE_REST_Y;
+              dice3D[1].position.y = DICE_REST_Y;
+              resolve();
+              return true;
+            }
+            return false;
+          });
+        });
+      }
+
+      /* =====================================================================
+       * 6. UI HELPERS
+       * ===================================================================== */
+      function logMsg(msg) {
+        document.getElementById('log-ticker').textContent = msg;
+      }
+
+      function showToast(msg, bg = '#1e293b') {
+        const box = document.getElementById('toast-container');
+        const div = document.createElement('div');
+        div.className = 'toast';
+        div.style.background = bg;
+        div.textContent = msg;
+        box.appendChild(div);
+        setTimeout(() => {
+          div.style.opacity = '0';
+          div.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => div.remove(), 260);
+        }, 2100);
+      }
+
+      function updateHUD() {
+        const theme = getTheme();
+        document.getElementById('theme-pill-icon').textContent = theme.icon;
+        document.getElementById('theme-pill-name').textContent = theme.name;
+        document.querySelectorAll('.unit-label').forEach((el) => el.textContent = theme.currency);
+
+        state.players.forEach((p, idx) => {
+          const propsCount = state.tiles.filter((t) => t.owner === idx).length;
+          document.getElementById('p' + idx + '-dot').style.backgroundColor = theme.playerHex[idx];
+          document.getElementById('p' + idx + '-name').textContent = p.name;
+          document.getElementById('p' + idx + '-money').textContent = p.money.toLocaleString();
+          document.getElementById('p' + idx + '-props').textContent = propsCount;
+          document.getElementById('p' + idx + '-status').textContent = p.skipTurn > 0 ? '휴식 중' : '';
+
+          const card = document.getElementById('card-p' + idx);
+          const badge = document.getElementById('p' + idx + '-badge');
+          if (state.currentPlayer === idx && state.started && !state.gameOver) {
+            card.classList.add('active');
+            card.style.borderColor = theme.playerHex[idx];
+            badge.style.display = 'inline-block';
+          } else {
+            card.classList.remove('active');
+            card.style.borderColor = 'transparent';
+            badge.style.display = 'none';
+          }
+        });
+
+        const cur = state.players[state.currentPlayer];
+        document.getElementById('btn-roll').disabled = !state.started || state.isBusy || state.gameOver || (cur && cur.isAI);
+      }
+
+      function syncSelectionUI() {
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.classList.toggle('selected-blue', btn.dataset.startMode === state.mode);
+        });
+        document.querySelectorAll('.theme-btn').forEach((btn) => {
+          btn.classList.toggle('selected-green', btn.dataset.startTheme === state.themeId);
+        });
+        document.querySelectorAll('.settings-theme-btn').forEach((btn) => {
+          btn.classList.toggle('selected-green', btn.dataset.setTheme === state.themeId);
+        });
+        document.querySelectorAll('.settings-mode-btn').forEach((btn) => {
+          btn.classList.toggle('selected-blue', btn.dataset.setMode === state.mode);
+        });
+      }
+
+      /* =====================================================================
+       * 7. GAMEPLAY LOOP
+       * ===================================================================== */
+      function calculateRent(tileData, tier) {
+        if (tileData.type !== 'city') return 0;
+        const mult = tier === 0 ? 0.3 : tier === 1 ? 0.6 : tier === 2 ? 1.0 : 1.6;
+        return Math.round(tileData.price * mult);
+      }
+
+      function calculateUpgradeCost(tileData, tier) {
+        return Math.round(tileData.price * (0.55 + tier * 0.25));
+      }
+
+      function checkBankruptcy() {
+        for (let i = 0; i < state.players.length; i++) {
+          if (state.players[i].money < 0) {
+            state.gameOver = true;
+            const winner = state.players[i === 0 ? 1 : 0];
+            Sound.win();
+            document.getElementById('winner-name').textContent = winner.name + ' 승리!';
+            document.getElementById('winner-desc').textContent =
+              state.players[i].name + '님이 파산했습니다. 최종 보유 자산: ' + winner.money.toLocaleString() + ' ' + getTheme().currency;
+            document.getElementById('gameover-modal').classList.remove('hidden');
+            updateHUD();
             return true;
           }
-          return false;
-        });
-      });
-    }
-
-    function animate(now) {
-      requestAnimationFrame(animate);
-      controls.update();
-
-      // Run active animations
-      for (let i = animCallbacks.length - 1; i >= 0; i--) {
-        const done = animCallbacks[i](now);
-        if (done) animCallbacks.splice(i, 1);
-      }
-
-      renderer.render(scene, camera);
-    }
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    /*************************************************************************
-     * 6. UI HELPERS & HUD
-     *************************************************************************/
-    function logMsg(msg) {
-      document.getElementById('log-ticker').textContent = msg;
-    }
-
-    function showToast(msg, colorClass = 'bg-slate-800 text-white') {
-      const container = document.getElementById('toast-container');
-      const div = document.createElement('div');
-      div.className = `toast-msg px-4 py-2 rounded-2xl shadow-lg font-bold text-xs sm:text-sm text-center ${colorClass}`;
-      div.textContent = msg;
-      container.appendChild(div);
-      setTimeout(() => {
-        div.style.opacity = '0';
-        div.style.transition = 'opacity 0.25s ease';
-        setTimeout(() => div.remove(), 260);
-      }, 2200);
-    }
-
-    function updateHUD() {
-      const theme = getTheme();
-      document.getElementById('theme-pill-icon').textContent = theme.icon;
-      document.getElementById('theme-pill-name').textContent = theme.name;
-      document.querySelectorAll('.unit-label').forEach((el) => el.textContent = theme.currency);
-
-      state.players.forEach((p, idx) => {
-        const propsCount = state.tiles.filter((t) => t.owner === idx).length;
-        document.getElementById(`p${idx}-dot`).style.backgroundColor = theme.playerHex[idx];
-        document.getElementById(`p${idx}-name`).textContent = p.name;
-        document.getElementById(`p${idx}-money`).textContent = p.money.toLocaleString();
-        document.getElementById(`p${idx}-props`).textContent = propsCount;
-        document.getElementById(`p${idx}-status`).textContent = p.skipTurn > 0 ? '휴식 중' : '';
-
-        const card = document.getElementById(`card-p${idx}`);
-        const badge = document.getElementById(`p${idx}-badge`);
-        if (state.currentPlayer === idx && !state.gameOver && state.started) {
-          card.classList.add('turn-active');
-          card.style.borderColor = theme.playerHex[idx];
-          badge.classList.remove('hidden');
-        } else {
-          card.classList.remove('turn-active');
-          card.style.borderColor = 'transparent';
-          badge.classList.add('hidden');
         }
-      });
-
-      const current = state.players[state.currentPlayer];
-      const rollBtn = document.getElementById('btn-roll');
-      rollBtn.disabled = !state.started || state.isBusy || state.gameOver || (current && current.isAI);
-    }
-
-    /*************************************************************************
-     * 7. CORE GAMEPLAY LOGIC
-     *************************************************************************/
-    function calculateRent(tileData, tier) {
-      if (tileData.type !== 'city') return 0;
-      const mult = tier === 0 ? 0.3 : tier === 1 ? 0.6 : tier === 2 ? 1.0 : 1.6;
-      return Math.round(tileData.price * mult);
-    }
-
-    function calculateUpgradeCost(tileData, tier) {
-      return Math.round(tileData.price * (0.55 + tier * 0.25));
-    }
-
-    function checkBankruptcy() {
-      for (let i = 0; i < state.players.length; i++) {
-        if (state.players[i].money < 0) {
-          state.gameOver = true;
-          const winner = state.players[i === 0 ? 1 : 0];
-          Sound.win();
-          document.getElementById('winner-name').textContent = `${winner.name} 승리!`;
-          document.getElementById('winner-desc').textContent = `${state.players[i].name}님이 파산했습니다. 최종 보유 자산: ${winner.money.toLocaleString()} ${getTheme().currency}`;
-          const modal = document.getElementById('gameover-modal');
-          modal.classList.remove('hidden');
-          modal.classList.add('flex');
-          updateHUD();
-          return true;
-        }
-      }
-      return false;
-    }
-
-    function endTurn() {
-      if (checkBankruptcy()) return;
-      state.currentPlayer = (state.currentPlayer + 1) % 2;
-      state.isBusy = false;
-      updateHUD();
-
-      const next = state.players[state.currentPlayer];
-      if (next.skipTurn > 0) {
-        next.skipTurn -= 1;
-        logMsg(`⏸️ ${next.name}님은 휴식 중이라 이번 턴을 쉽니다.`);
-        showToast(`${next.name} 1턴 휴식!`, 'bg-cyan-600 text-white');
-        setTimeout(() => endTurn(), 1100);
-        return;
+        return false;
       }
 
-      logMsg(`👉 ${next.name}님의 차례입니다.`);
-      if (next.isAI && state.started && !state.gameOver) {
-        setTimeout(() => executeRoll(), 850);
-      }
-    }
-
-    async function movePlayerSteps(player, steps) {
-      const theme = getTheme();
-      const dir = steps >= 0 ? 1 : -1;
-      const count = Math.abs(steps);
-
-      for (let s = 0; s < count; s++) {
-        const nextPos = (player.pos + dir + TILE_COUNT) % TILE_COUNT;
-        if (dir === 1 && nextPos === 0) {
-          player.money += theme.salary;
-          Sound.coin();
-          showToast(`🚩 출발지 통과! +${theme.salary} ${theme.currency}`, 'bg-emerald-600 text-white');
-          updateHUD();
-        }
-        player.pos = nextPos;
-        await animateHop(player.id, nextPos);
-      }
-    }
-
-    async function executeRoll() {
-      if (state.isBusy || state.gameOver || !state.started) return;
-      state.isBusy = true;
-      updateHUD();
-
-      const player = state.players[state.currentPlayer];
-      const d1 = Math.floor(Math.random() * 6) + 1;
-      const d2 = Math.floor(Math.random() * 6) + 1;
-      const total = d1 + d2;
-
-      logMsg(`🎲 ${player.name}님이 주사위 [${d1}, ${d2}] → 총 ${total}칸 이동!`);
-      await animateDiceRoll(d1, d2);
-      await movePlayerSteps(player, total);
-      await handleTileLanding(player);
-    }
-
-    function openBuyUpgradeModal(mode, tileIndex, cost, rent) {
-      return new Promise((resolve) => {
-        const theme = getTheme();
-        const tData = theme.tiles[tileIndex];
-        const tState = state.tiles[tileIndex];
-        const player = state.players[state.currentPlayer];
-
-        document.getElementById('modal-tile-badge').textContent = mode === 'buy' ? '도시 매입' : `건물 증축 (${tState.tier + 1}단계)`;
-        document.getElementById('modal-tile-name').textContent = tData.name;
-        document.getElementById('modal-tier-stars').textContent = tState.tier > 0 ? '★'.repeat(tState.tier) : '';
-        document.getElementById('modal-tile-desc').textContent =
-          mode === 'buy'
-            ? '이 지역을 매입하여 나만의 도시로 만드세요!'
-            : '건물을 업그레이드하면 통행료가 크게 올라갑니다!';
-        document.getElementById('modal-cost').textContent = `${cost} ${theme.currency}`;
-        document.getElementById('modal-rent').textContent = `${rent} ${theme.currency}`;
-        document.getElementById('modal-balance').textContent = `${player.money.toLocaleString()} ${theme.currency}`;
-
-        const confirmBtn = document.getElementById('btn-modal-confirm');
-        confirmBtn.textContent = mode === 'buy' ? '매입하기' : '증축하기';
-        confirmBtn.disabled = player.money < cost;
-
-        const modal = document.getElementById('action-modal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-
-        const cleanup = (result) => {
-          modal.classList.add('hidden');
-          modal.classList.remove('flex');
-          confirmBtn.onclick = null;
-          document.getElementById('btn-modal-cancel').onclick = null;
-          resolve(result);
-        };
-        confirmBtn.onclick = () => cleanup(true);
-        document.getElementById('btn-modal-cancel').onclick = () => cleanup(false);
-      });
-    }
-
-    function openChanceModal(card) {
-      return new Promise((resolve) => {
-        const theme = getTheme();
-        document.getElementById('chance-title').textContent = card.title;
-        document.getElementById('chance-desc').textContent = card.desc
-          .replace('{amt}', Math.abs(card.value))
-          .replace('{unit}', theme.currency);
-
-        const modal = document.getElementById('chance-modal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        Sound.chance();
-
-        const btn = document.getElementById('btn-chance-ok');
-        const close = () => {
-          modal.classList.add('hidden');
-          modal.classList.remove('flex');
-          btn.onclick = null;
-          resolve();
-        };
-        btn.onclick = close;
-
-        // Auto-dismiss for AI after brief delay
-        if (state.players[state.currentPlayer].isAI) {
-          setTimeout(close, 1200);
-        }
-      });
-    }
-
-    async function handleTileLanding(player) {
-      const theme = getTheme();
-      const idx = player.pos;
-      const tData = theme.tiles[idx];
-      const tState = state.tiles[idx];
-
-      if (tData.type === 'start') {
-        logMsg(`🚩 ${player.name}님이 출발지에 도착했습니다.`);
-        endTurn();
-        return;
-      }
-
-      if (tData.type === 'island') {
-        player.skipTurn = 1;
-        Sound.pay();
-        showToast(`${player.name} → ${tData.name} (1턴 휴식)`, 'bg-cyan-600 text-white');
-        logMsg(`🏝️ ${player.name}님이 ${tData.name}에 도착하여 다음 턴을 쉽니다.`);
-        setTimeout(() => endTurn(), 800);
-        return;
-      }
-
-      if (tData.type === 'bonus') {
-        player.money += theme.bonusCash;
-        Sound.coin();
-        showToast(`🎁 ${tData.name} 보너스! +${theme.bonusCash} ${theme.currency}`, 'bg-purple-600 text-white');
-        logMsg(`🎁 ${player.name}님이 ${tData.name}에서 보너스를 받았습니다!`);
+      function endTurn() {
+        if (checkBankruptcy()) return;
+        state.currentPlayer = (state.currentPlayer + 1) % 2;
+        state.isBusy = false;
         updateHUD();
-        setTimeout(() => endTurn(), 800);
-        return;
-      }
 
-      if (tData.type === 'chance') {
-        const card = theme.chances[Math.floor(Math.random() * theme.chances.length)];
-        await openChanceModal(card);
-        if (card.effect === 'cash') {
-          player.money += card.value;
-          card.value >= 0 ? Sound.coin() : Sound.pay();
-          showToast(`${card.value >= 0 ? '+' : ''}${card.value} ${theme.currency}`, card.value >= 0 ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white');
-          updateHUD();
-          endTurn();
-        } else if (card.effect === 'move') {
-          await movePlayerSteps(player, card.value);
-          await handleTileLanding(player);
-        } else if (card.effect === 'goto') {
-          const steps = (TILE_COUNT - player.pos + card.value) % TILE_COUNT;
-          await movePlayerSteps(player, steps === 0 ? TILE_COUNT : steps);
-          endTurn();
-        }
-        return;
-      }
-
-      // CITY TILE
-      if (tState.owner === null) {
-        const cost = tData.price;
-        const rent = calculateRent(tData, 1);
-        let buy = false;
-
-        if (player.isAI) {
-          buy = player.money >= cost + 100;
-          await new Promise((r) => setTimeout(r, 650));
-        } else if (player.money >= cost) {
-          buy = await openBuyUpgradeModal('buy', idx, cost, rent);
-        } else {
-          showToast(`${tData.name} 매입 자금이 부족합니다.`, 'bg-slate-700 text-white');
+        const next = state.players[state.currentPlayer];
+        if (next.skipTurn > 0) {
+          next.skipTurn -= 1;
+          logMsg('⏸️ ' + next.name + '님은 휴식 중이라 이번 턴을 쉽니다.');
+          showToast(next.name + ' 1턴 휴식!', '#0891b2');
+          setTimeout(endTurn, 1000);
+          return;
         }
 
-        if (buy) {
-          player.money -= cost;
-          tState.owner = player.id;
-          tState.tier = 0; // 0 = Owned Flag pops up immediately
-          Sound.build();
-          refreshTileVisual(idx);
-          updateBuildingVisual(idx, true);
-          showToast(`🚩 ${player.name}, ${tData.name} 매입 완료!`, 'bg-blue-600 text-white');
-          logMsg(`🚩 ${player.name}님이 ${tData.name}을(를) 매입해 깃발을 꽂았습니다.`);
-          updateHUD();
+        logMsg('👉 ' + next.name + '님의 차례입니다.');
+        if (next.isAI && state.started && !state.gameOver) {
+          setTimeout(executeRoll, 800);
         }
-        endTurn();
-        return;
       }
 
-      if (tState.owner === player.id) {
-        if (tState.tier < 3) {
-          const cost = calculateUpgradeCost(tData, tState.tier);
-          const nextRent = calculateRent(tData, tState.tier + 1);
-          let upgrade = false;
-
-          if (player.isAI) {
-            upgrade = player.money >= cost + 150;
-            await new Promise((r) => setTimeout(r, 650));
-          } else if (player.money >= cost) {
-            upgrade = await openBuyUpgradeModal('upgrade', idx, cost, nextRent);
+      async function movePlayerSteps(player, steps) {
+        const theme = getTheme();
+        const dir = steps >= 0 ? 1 : -1;
+        const count = Math.abs(steps);
+        for (let s = 0; s < count; s++) {
+          const nextPos = (player.pos + dir + TILE_COUNT) % TILE_COUNT;
+          if (dir === 1 && nextPos === 0) {
+            player.money += theme.salary;
+            Sound.coin();
+            showToast('🚩 출발지 통과! +' + theme.salary + ' ' + theme.currency, '#059669');
+            updateHUD();
           }
+          player.pos = nextPos;
+          await animateHop(player.id, nextPos);
+        }
+      }
 
-          if (upgrade) {
+      async function executeRoll() {
+        if (state.isBusy || state.gameOver || !state.started) return;
+        state.isBusy = true;
+        updateHUD();
+
+        const player = state.players[state.currentPlayer];
+        const d1 = Math.floor(Math.random() * 6) + 1;
+        const d2 = Math.floor(Math.random() * 6) + 1;
+        const total = d1 + d2;
+
+        logMsg('🎲 ' + player.name + '님이 주사위 [' + d1 + ', ' + d2 + '] → 총 ' + total + '칸 이동!');
+        await animateDiceRoll(d1, d2);
+        await movePlayerSteps(player, total);
+        await handleTileLanding(player);
+      }
+
+      function openBuyUpgradeModal(mode, tileIndex, cost, rent) {
+        return new Promise((resolve) => {
+          const theme = getTheme();
+          const tData = theme.tiles[tileIndex];
+          const tState = state.tiles[tileIndex];
+          const player = state.players[state.currentPlayer];
+
+          document.getElementById('modal-tile-badge').textContent = mode === 'buy' ? '도시 매입' : '건물 증축 (' + (tState.tier + 1) + '단계)';
+          document.getElementById('modal-tile-name').textContent = tData.name;
+          document.getElementById('modal-tier-stars').textContent = tState.tier > 0 ? '★'.repeat(tState.tier) : '';
+          document.getElementById('modal-tile-desc').textContent = mode === 'buy' ? '이 지역을 매입하시겠습니까?' : '증축하면 통행료가 크게 올라갑니다!';
+          document.getElementById('modal-cost').textContent = cost + ' ' + theme.currency;
+          document.getElementById('modal-rent').textContent = rent + ' ' + theme.currency;
+          document.getElementById('modal-balance').textContent = player.money.toLocaleString() + ' ' + theme.currency;
+
+          const confirmBtn = document.getElementById('btn-modal-confirm');
+          confirmBtn.textContent = mode === 'buy' ? '구매' : '증축';
+          confirmBtn.disabled = player.money < cost;
+
+          const modal = document.getElementById('action-modal');
+          modal.classList.remove('hidden');
+
+          const cleanup = (res) => {
+            modal.classList.add('hidden');
+            confirmBtn.onclick = null;
+            document.getElementById('btn-modal-cancel').onclick = null;
+            resolve(res);
+          };
+          confirmBtn.onclick = () => cleanup(true);
+          document.getElementById('btn-modal-cancel').onclick = () => cleanup(false);
+        });
+      }
+
+      function openChanceModal(card) {
+        return new Promise((resolve) => {
+          const theme = getTheme();
+          document.getElementById('chance-title').textContent = card.title;
+          document.getElementById('chance-desc').textContent = card.desc
+            .replace('{amt}', Math.abs(card.value))
+            .replace('{unit}', theme.currency);
+
+          const modal = document.getElementById('chance-modal');
+          modal.classList.remove('hidden');
+          Sound.chance();
+
+          const btn = document.getElementById('btn-chance-ok');
+          const close = () => {
+            modal.classList.add('hidden');
+            btn.onclick = null;
+            resolve();
+          };
+          btn.onclick = close;
+          if (state.players[state.currentPlayer].isAI) setTimeout(close, 1100);
+        });
+      }
+
+      async function handleTileLanding(player) {
+        const theme = getTheme();
+        const idx = player.pos;
+        const tData = theme.tiles[idx];
+        const tState = state.tiles[idx];
+
+        if (tData.type === 'start') {
+          endTurn();
+          return;
+        }
+        if (tData.type === 'island') {
+          player.skipTurn = 1;
+          Sound.pay();
+          showToast(player.name + ' → ' + tData.name + ' (1턴 휴식)', '#0891b2');
+          setTimeout(endTurn, 700);
+          return;
+        }
+        if (tData.type === 'bonus') {
+          player.money += theme.bonusCash;
+          Sound.coin();
+          showToast('🎁 ' + tData.name + ' 보너스! +' + theme.bonusCash + ' ' + theme.currency, '#7c3aed');
+          updateHUD();
+          setTimeout(endTurn, 700);
+          return;
+        }
+        if (tData.type === 'travel') {
+          const jump = Math.floor(Math.random() * 8) + 2;
+          showToast('✈️ ' + tData.name + '! 앞으로 ' + jump + '칸 이동!', '#7c3aed');
+          await movePlayerSteps(player, jump);
+          await handleTileLanding(player);
+          return;
+        }
+        if (tData.type === 'chance') {
+          const card = theme.chances[Math.floor(Math.random() * theme.chances.length)];
+          await openChanceModal(card);
+          if (card.effect === 'cash') {
+            player.money += card.value;
+            card.value >= 0 ? Sound.coin() : Sound.pay();
+            showToast((card.value >= 0 ? '+' : '') + card.value + ' ' + theme.currency, card.value >= 0 ? '#059669' : '#e11d48');
+            updateHUD();
+            endTurn();
+          } else if (card.effect === 'move') {
+            await movePlayerSteps(player, card.value);
+            await handleTileLanding(player);
+          } else if (card.effect === 'goto') {
+            const steps = (TILE_COUNT - player.pos + card.value) % TILE_COUNT;
+            await movePlayerSteps(player, steps === 0 ? TILE_COUNT : steps);
+            endTurn();
+          }
+          return;
+        }
+
+        // CITY TILE
+        if (tState.owner === null) {
+          const cost = tData.price;
+          const rent = calculateRent(tData, 1);
+          let buy = false;
+          if (player.isAI) {
+            buy = player.money >= cost + 100;
+            await new Promise((r) => setTimeout(r, 600));
+          } else if (player.money >= cost) {
+            buy = await openBuyUpgradeModal('buy', idx, cost, rent);
+          } else {
+            showToast(tData.name + ' 매입 자금이 부족합니다.', '#475569');
+          }
+          if (buy) {
             player.money -= cost;
-            tState.tier += 1;
+            tState.owner = player.id;
+            tState.tier = 0;
             Sound.build();
             refreshTileVisual(idx);
             updateBuildingVisual(idx, true);
-            showToast(`🏗️ ${tData.name} ${tState.tier}단계 증축!`, 'bg-emerald-600 text-white');
-            logMsg(`🏗️ ${player.name}님이 ${tData.name} 건물을 ${tState.tier}단계로 올렸습니다!`);
+            showToast('🚩 ' + tData.name + ' 매입 완료!', '#2563eb');
+            logMsg('🚩 ' + player.name + '님이 ' + tData.name + '을(를) 매입해 깃발을 꽂았습니다.');
             updateHUD();
           }
-        } else {
-          logMsg(`✨ ${tData.name}은(는) 이미 최고 랜드마크입니다!`);
+          endTurn();
+          return;
         }
-        endTurn();
-        return;
+
+        if (tState.owner === player.id) {
+          if (tState.tier < 3) {
+            const cost = calculateUpgradeCost(tData, tState.tier);
+            const nextRent = calculateRent(tData, tState.tier + 1);
+            let upgrade = false;
+            if (player.isAI) {
+              upgrade = player.money >= cost + 140;
+              await new Promise((r) => setTimeout(r, 600));
+            } else if (player.money >= cost) {
+              upgrade = await openBuyUpgradeModal('upgrade', idx, cost, nextRent);
+            }
+            if (upgrade) {
+              player.money -= cost;
+              tState.tier += 1;
+              Sound.build();
+              refreshTileVisual(idx);
+              updateBuildingVisual(idx, true);
+              showToast('🏗️ ' + tData.name + ' ' + tState.tier + '단계 증축!', '#059669');
+              logMsg('🏗️ ' + player.name + '님이 ' + tData.name + ' 건물을 ' + tState.tier + '단계로 올렸습니다!');
+              updateHUD();
+            }
+          }
+          endTurn();
+          return;
+        }
+
+        // Opponent tile -> pay rent
+        const opp = state.players[tState.owner];
+        const rent = calculateRent(tData, tState.tier);
+        player.money -= rent;
+        opp.money += rent;
+        Sound.pay();
+        showToast('💸 통행료 ' + rent + ' ' + theme.currency + ' 지불!', '#e11d48');
+        logMsg('💸 ' + player.name + '님이 ' + opp.name + '님에게 ' + tData.name + ' 통행료 ' + rent + ' ' + theme.currency + '을(를) 지불했습니다.');
+        updateHUD();
+        setTimeout(endTurn, 750);
       }
 
-      // Opponent's city -> Pay Rent
-      const opponent = state.players[tState.owner];
-      const rent = calculateRent(tData, tState.tier);
-      player.money -= rent;
-      opponent.money += rent;
-      Sound.pay();
-      showToast(`💸 통행료 ${rent} ${theme.currency} 지불!`, 'bg-rose-600 text-white');
-      logMsg(`💸 ${player.name}님이 ${opponent.name}님에게 ${tData.name} 통행료 ${rent} ${theme.currency}을(를) 지불했습니다.`);
-      updateHUD();
-      setTimeout(() => endTurn(), 800);
-    }
-
-    /*************************************************************************
-     * 8. EVENT LISTENERS (Start, Settings, Theme Swap, Mode Switch)
-     *************************************************************************/
-    function syncSelectionUI() {
-      // Start overlay buttons
-      document.querySelectorAll('.mode-btn').forEach((btn) => {
-        const active = btn.dataset.startMode === state.mode;
-        btn.className = `mode-btn btn-pop p-3 rounded-2xl border-2 font-bold text-sm flex flex-col items-center gap-1 ${
-          active ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-700'
-        }`;
-      });
-      document.querySelectorAll('.theme-btn').forEach((btn) => {
-        const active = btn.dataset.startTheme === state.themeId;
-        btn.className = `theme-btn btn-pop p-3 rounded-2xl border-2 font-bold text-sm flex flex-col items-center gap-1 ${
-          active ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700'
-        }`;
-      });
-      // Settings buttons
-      document.querySelectorAll('.settings-theme-btn').forEach((btn) => {
-        const active = btn.dataset.setTheme === state.themeId;
-        btn.className = `settings-theme-btn btn-pop p-3 rounded-2xl border-2 text-left transition-all ${
-          active ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white'
-        }`;
-      });
-      document.querySelectorAll('.settings-mode-btn').forEach((btn) => {
-        const active = btn.dataset.setMode === state.mode;
-        btn.className = `settings-mode-btn btn-pop p-2.5 rounded-2xl border-2 text-center font-bold text-sm ${
-          active ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-700'
-        }`;
-      });
-    }
-
-    function restartGame() {
-      initGameState();
-      applyThemeVisuals();
-      document.getElementById('gameover-modal').classList.add('hidden');
-      document.getElementById('gameover-modal').classList.remove('flex');
-      document.getElementById('action-modal').classList.add('hidden');
-      document.getElementById('chance-modal').classList.add('hidden');
-      logMsg(`🎮 새 게임 시작! ${state.players[0].name}님의 차례입니다.`);
-      updateHUD();
-    }
-
-    // Start overlay selectors
-    document.querySelectorAll('.mode-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.mode = btn.dataset.startMode;
+      function restartGame() {
         initGameState();
         applyThemeVisuals();
-        syncSelectionUI();
+        document.getElementById('gameover-modal').classList.add('hidden');
+        document.getElementById('action-modal').classList.add('hidden');
+        document.getElementById('chance-modal').classList.add('hidden');
+        logMsg('🎮 새 게임 시작! ' + state.players[0].name + '님의 차례입니다.');
+        updateHUD();
+      }
+
+      /* =====================================================================
+       * 8. BOOTSTRAP & EVENT WIRING (on window load)
+       * ===================================================================== */
+      function bindUIEvents() {
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.mode = btn.dataset.startMode;
+            initGameState();
+            applyThemeVisuals();
+            syncSelectionUI();
+          });
+        });
+
+        document.querySelectorAll('.theme-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.themeId = btn.dataset.startTheme;
+            applyThemeVisuals();
+            syncSelectionUI();
+          });
+        });
+
+        document.getElementById('btn-start-game').addEventListener('click', () => {
+          Sound.init();
+          state.started = true;
+          document.getElementById('start-overlay').classList.add('hidden');
+          restartGame();
+        });
+
+        document.getElementById('btn-roll').addEventListener('click', () => {
+          Sound.init();
+          executeRoll();
+        });
+
+        document.getElementById('btn-reset-cam').addEventListener('click', () => {
+          if (!camera) return;
+          camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
+          if (controls) {
+            controls.target.set(0, 0.2, 0);
+            controls.update();
+          }
+        });
+
+        const settingsModal = document.getElementById('settings-modal');
+        document.getElementById('btn-open-settings').addEventListener('click', () => {
+          syncSelectionUI();
+          settingsModal.classList.remove('hidden');
+        });
+        const closeSettings = () => settingsModal.classList.add('hidden');
+        document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+        document.getElementById('btn-settings-done').addEventListener('click', closeSettings);
+
+        document.querySelectorAll('.settings-theme-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (btn.dataset.setTheme === state.themeId) return;
+            state.themeId = btn.dataset.setTheme;
+            applyThemeVisuals();
+            syncSelectionUI();
+            showToast('테마 변경: ' + getTheme().icon + ' ' + getTheme().name, '#059669');
+          });
+        });
+
+        document.querySelectorAll('.settings-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (btn.dataset.setMode === state.mode) return;
+            state.mode = btn.dataset.setMode;
+            syncSelectionUI();
+            restartGame();
+            closeSettings();
+            showToast(state.mode === 'ai' ? '모드 변경: 1인 vs AI 봇' : '모드 변경: 2인 로컬 대전', '#2563eb');
+          });
+        });
+
+        document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+          Sound.enabled = !Sound.enabled;
+          e.target.textContent = Sound.enabled ? 'ON' : 'OFF';
+          e.target.style.background = Sound.enabled ? '#3b82f6' : '#94a3b8';
+        });
+
+        document.getElementById('btn-restart-game').addEventListener('click', () => {
+          restartGame();
+          closeSettings();
+        });
+
+        document.getElementById('btn-gameover-restart').addEventListener('click', restartGame);
+      }
+
+      function initThree() {
+        const container = document.getElementById('canvas-container');
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 180);
+        camera.position.set(DEFAULT_CAM_POS.x, DEFAULT_CAM_POS.y, DEFAULT_CAM_POS.z);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Safe OrbitControls guard
+        if (typeof THREE.OrbitControls === 'function') {
+          controls = new THREE.OrbitControls(camera, renderer.domElement);
+          controls.enableDamping = true;
+          controls.dampingFactor = 0.06;
+          controls.maxPolarAngle = Math.PI / 2.2;
+          controls.minPolarAngle = 0.3;
+          controls.minDistance = 12;
+          controls.maxDistance = 52;
+          controls.target.set(0, 0.2, 0);
+          controls.update();
+        } else {
+          camera.lookAt(0, 0.2, 0);
+        }
+
+        ambientLight = new THREE.AmbientLight(0xffffff, 0.68);
+        scene.add(ambientLight);
+
+        dirLight = new THREE.DirectionalLight(0xfff7ed, 0.9);
+        dirLight.position.set(16, 28, 14);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        const d = 16;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        boardGroup = new THREE.Group();
+        dioramaGroup = new THREE.Group();
+        buildingsGroup = new THREE.Group();
+        tokensGroup = new THREE.Group();
+        diceGroup = new THREE.Group();
+        scene.add(boardGroup, dioramaGroup, buildingsGroup, tokensGroup, diceGroup);
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        if (controls) controls.update();
+        for (let i = animCallbacks.length - 1; i >= 0; i--) {
+          if (animCallbacks[i](now)) animCallbacks.splice(i, 1);
+        }
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('load', () => {
+        try {
+          initGameState();
+          initThree();
+          applyThemeVisuals();
+          bindUIEvents();
+          syncSelectionUI();
+          requestAnimationFrame(animate);
+        } catch (err) {
+          console.error('Voxel Marble init error:', err);
+          logMsg('⚠️ 3D 초기화 중 오류가 발생했습니다. 브라우저의 WebGL 설정을 확인해 주세요.');
+        }
       });
-    });
-
-    document.querySelectorAll('.theme-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.themeId = btn.dataset.startTheme;
-        applyThemeVisuals();
-        syncSelectionUI();
-      });
-    });
-
-    document.getElementById('btn-start-game').addEventListener('click', () => {
-      Sound.init();
-      state.started = true;
-      document.getElementById('start-overlay').classList.add('hidden');
-      restartGame();
-    });
-
-    // Roll button
-    document.getElementById('btn-roll').addEventListener('click', () => {
-      Sound.init();
-      executeRoll();
-    });
-
-    // Reset camera
-    document.getElementById('btn-reset-cam').addEventListener('click', () => {
-      camera.position.copy(DEFAULT_CAM_POS);
-      controls.target.set(0, 0.2, 0);
-      controls.update();
-    });
-
-    // Settings modal
-    const settingsModal = document.getElementById('settings-modal');
-    document.getElementById('btn-open-settings').addEventListener('click', () => {
-      syncSelectionUI();
-      settingsModal.classList.remove('hidden');
-      settingsModal.classList.add('flex');
-    });
-    const closeSettings = () => {
-      settingsModal.classList.add('hidden');
-      settingsModal.classList.remove('flex');
-    };
-    document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
-    document.getElementById('btn-settings-done').addEventListener('click', closeSettings);
-
-    // Hot-swap theme mid-game!
-    document.querySelectorAll('.settings-theme-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const nextTheme = btn.dataset.setTheme;
-        if (nextTheme === state.themeId) return;
-        state.themeId = nextTheme;
-        applyThemeVisuals();
-        syncSelectionUI();
-        showToast(`테마 변경: ${getTheme().icon} ${getTheme().name}`, 'bg-emerald-600 text-white');
-      });
-    });
-
-    // Switch mode (restarts game)
-    document.querySelectorAll('.settings-mode-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const nextMode = btn.dataset.setMode;
-        if (nextMode === state.mode) return;
-        state.mode = nextMode;
-        syncSelectionUI();
-        restartGame();
-        closeSettings();
-        showToast(nextMode === 'ai' ? '모드 변경: 1인 vs AI 봇' : '모드 변경: 2인 로컬 대전', 'bg-blue-600 text-white');
-      });
-    });
-
-    // Sound toggle
-    document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
-      Sound.enabled = !Sound.enabled;
-      e.target.textContent = Sound.enabled ? 'ON' : 'OFF';
-      e.target.className = Sound.enabled
-        ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-blue-500 text-white'
-        : 'px-4 py-1.5 rounded-full text-xs font-bold bg-slate-300 text-slate-600';
-    });
-
-    document.getElementById('btn-restart-game').addEventListener('click', () => {
-      restartGame();
-      closeSettings();
-    });
-
-    document.getElementById('btn-gameover-restart').addEventListener('click', () => {
-      restartGame();
-    });
-
-    /*************************************************************************
-     * 9. BOOTSTRAP ON WINDOW LOAD
-     *************************************************************************/
-    window.onload = () => {
-      initGameState();
-      applyThemeVisuals();
-      syncSelectionUI();
-      requestAnimationFrame(animate);
-    };
+    })();
   </script>
 </body>
 </html>
