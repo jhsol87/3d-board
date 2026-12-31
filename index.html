@@ -165,6 +165,12 @@
     #btn-roll:disabled { filter: grayscale(.8); }
     #banner { display: none; position: fixed; top: 22%; left: 50%; transform: translateX(-50%); z-index: 25; pointer-events: none;
       white-space: nowrap; font-size: 44px; font-weight: 900; padding: 14px 34px; border-radius: 18px; background: #facc15; color: #7f1d1d; }
+    #btn-roll { width: 150px; height: 150px; padding: 0; border: 0; position: relative; box-shadow: 0 12px 26px rgba(0,0,0,.55);
+      background: repeating-linear-gradient(45deg, #facc15 0 14px, #111827 14px 28px); }
+    #btn-roll span { position: absolute; inset: 20px; border-radius: 50%; border: 6px solid #334155;
+      background: radial-gradient(circle at 35% 28%, #fecaca, #ef4444 28%, #991b1b 78%); box-shadow: 0 12px 0 #5f0f0f; top: 12px; bottom: 28px; transition: transform .08s, box-shadow .08s; }
+    #btn-roll:active:not(:disabled) { transform: none; box-shadow: 0 12px 26px rgba(0,0,0,.55); }
+    #btn-roll:active:not(:disabled) span, #btn-roll.fired span { transform: translateY(10px); box-shadow: 0 2px 0 #5f0f0f; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -194,7 +200,7 @@
 
   <div id="controls">
     <button class="secondary" id="btn-cancel-flight" style="display:none;">비행 취소</button>
-    <button id="btn-roll" disabled><b>발사!</b><small>주사위</small></button>
+    <button id="btn-roll" disabled aria-label="주사위 던지기"><span></span></button>
   </div>
 
   <div id="action-backdrop" style="position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;padding-bottom:90px;background:rgba(2,6,23,.35);">
@@ -856,6 +862,9 @@
         axis: new THREE.Vector3(Math.random() + 0.3, Math.random(), Math.random() + 0.3).normalize(),
         x: i ? 0.7 : -0.7
       }));
+      const button = document.getElementById('btn-roll');
+      button.classList.add('fired');
+      setTimeout(() => button.classList.remove('fired'), 250);
       const start = performance.now();
       activeDiceAnim = now => {
         const t = Math.max(0, Math.min(1, (now - start) / 1100));
@@ -1111,8 +1120,11 @@
       document.getElementById('modal-backdrop').style.display = 'none';
       document.getElementById('log-box').textContent = '';
       document.getElementById('dice-text').textContent = '';
-      renderer.renderLists.dispose();
       rebuildBoard();
+      dice.forEach(d => d.visible = true);
+      renderer.compile(scene, camera);
+      renderer.render(scene, camera);
+      dice.forEach(d => d.visible = false);
       renderer.render(scene, camera);
       logEvent(`메모리 점검: 도형 ${renderer.info.memory.geometries}, 텍스처 ${renderer.info.memory.textures}`);
       logEvent(`새 게임 시작: ${THEMES[theme].label}`);
@@ -1182,7 +1194,7 @@
     let lastFrame = -100, frames = 0, statAt = 0;
     (function animate(now) {
       requestAnimationFrame(animate);
-      if (now - lastFrame < 32) return; // 약 30fps (발열로 점점 느려지는 것 방지)
+      if (!activeDiceAnim && !activeFlightAnim && now - lastFrame < 32) return; // 약 30fps (발열로 점점 느려지는 것 방지)
       lastFrame = now;
       frames += 1;
       if (location.hash === '#perf' && now - statAt >= 2000) {
