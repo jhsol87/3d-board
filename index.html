@@ -245,4 +245,625 @@
           7: { key: 'ny', label: '뉴욕', awakened: '뉴욕 랜드마크', price: 700, toll: 420 },
           15: { key: 'paris', label: '파리', awakened: '파리 랜드마크', price: 700, toll: 420 },
           23: { key: 'tokyo', label: '도쿄', awakened: '도쿄 랜드마크', price: 750, toll: 460 },
-          31: { key: 'london', label: '런
+          31: { key: 'london', label: '런던', awakened: '런던 랜드마크', price: 800, toll: 500 }
+        },
+        colors: ['#0ea5e9', '#f97316', '#10b981', '#8b5cf6', '#eab308', '#ec4899', '#14b8a6', '#6366f1']
+      }
+    };
+
+    const state = {
+      phase: 'NEW_GAME_SETUP', // NEW_GAME_SETUP | IDLE | ROLLING | MOVING | FLIGHT_SELECT | FLYING | RESOLVING
+      theme: 'pokemon',
+      turn: 0,
+      doublesStreak: 0,
+      players: [],
+      tiles: [],
+      debug: location.hostname === 'localhost' || new URLSearchParams(location.search).get('debug') === '1'
+    };
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 240);
+    camera.position.set(0, 19, 20);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.46;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    dirLight.position.set(14, 26, 16);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const boardGroup = new THREE.Group();
+    const dioramaGroup = new THREE.Group();
+    const entityGroup = new THREE.Group();
+    scene.add(boardGroup, dioramaGroup, entityGroup);
+
+    const tileMeshes = [];
+    const playerMeshes = [];
+    let activeFlightAnim = null;
+
+    function logEvent(msg) {
+      const box = document.getElementById('log-box');
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.textContent = msg;
+      box.prepend(div);
+      while (box.children.length > 40) box.removeChild(box.lastChild);
+    }
+
+    function disposeGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        group.remove(obj);
+        obj.traverse(node => {
+          if (node.geometry) node.geometry.dispose();
+          if (Array.isArray(node.material)) node.material.forEach(m => m.dispose());
+          else if (node.material) {
+            if (node.material.map) node.material.map.dispose();
+            node.material.dispose();
+          }
+        });
+      }
+    }
+
+    function tileCoords(i) {
+      // 9x9 대칭 32칸 (0: 남동/출발, 8: 남서/잠만보, 16: 북서/센터, 24: 북동/공중날기)
+      const side = Math.floor(i / 8);
+      const step = i % 8;
+      const half = 6.8;
+      const t = step / 8;
+      if (side === 0) return [half - t * half * 2, half];
+      if (side === 1) return [-half, half - t * half * 2];
+      if (side === 2) return [-half + t * half * 2, -half];
+      return [half, -half + t * half * 2];
+    }
+
+    function edgeLabelRotationY(i) {
+      const side = Math.floor(i / 8);
+      if (side === 0) return 0;
+      if (side === 1) return Math.PI / 2;
+      if (side === 2) return Math.PI;
+      return -Math.PI / 2;
+    }
+
+    function makeLabelSprite(text, colorGroupHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 256, 96);
+      ctx.fillStyle = colorGroupHex || '#38bdf8';
+      ctx.fillRect(0, 0, 256, 18);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 58, 236);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56), mat);
+      plane.rotation.x = -Math.PI / 2;
+      return plane;
+    }
+
+    function buildTileModel(tile, themeKey) {
+      const builder = window.VoxelBuilder;
+      const landmarks = window.VOXEL_LANDMARKS || {};
+      const legendaries = window.VOXEL_LEGENDARIES || {};
+
+      let def = null;
+      if (tile.index === CORNER_LOCK) def = landmarks.snorlax_block;
+      else if (tile.index === CORNER_FLIGHT) def = landmarks.fly_beacon;
+      else if (tile.isLab) def = landmarks.oak_lab;
+      else if (tile.isLegendary) {
+        const legKey = tile.awakened ? `${tile.legKey}_primal` : `${tile.legKey}_base`;
+        def = legendaries[legKey] || legendaries[`${tile.legKey}_mega`] || legendaries[`${tile.legKey}_base`];
+      }
+
+      if (def && builder?.buildHighResVoxelMesh) {
+        const mesh = builder.buildHighResVoxelMesh(def, { voxelSize: 0.12 });
+        mesh.position.y = 0.24;
+        return mesh;
+      }
+
+      if (tile.tier > 0) {
+        const h = 0.35 + tile.tier * 0.28;
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, h, 0.65),
+          new THREE.MeshStandardMaterial({ color: tile.awakened ? 0xf59e0b : tile.colorHex })
+        );
+        m.position.y = 0.2 + h / 2;
+        return m;
+      }
+      return null;
+    }
+
+    function buildCenterDiorama(themeKey) {
+      disposeGroup(dioramaGroup);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(3.4, 0.12, 12, 48),
+        new THREE.MeshStandardMaterial({
+          color: themeKey === 'pokemon' ? 0xef4444 : 0x38bdf8,
+          emissive: themeKey === 'pokemon' ? 0x7f1d1d : 0x0c4a6e,
+          emissiveIntensity: 0.5
+        })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.15;
+      dioramaGroup.add(ring);
+
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 24, 24),
+        new THREE.MeshStandardMaterial({
+          color: themeKey === 'pokemon' ? 0xf8fafc : 0x22c55e,
+          roughness: 0.35,
+          metalness: 0.2
+        })
+      );
+      core.position.y = 1.4;
+      dioramaGroup.add(core);
+    }
+
+    function createTilesData(themeKey) {
+      const cfg = THEMES[themeKey];
+      const list = [];
+      for (let i = 0; i < TILE_COUNT; i++) {
+        const isCorner = i % 8 === 0;
+        const isLab = i % 8 === 4;
+        const legInfo = cfg.legendaries[i] || null;
+        const groupIdx = Math.floor(i / 4) % cfg.colors.length;
+        const colorHex = cfg.colors[groupIdx];
+
+        let name = `구역 #${i}`;
+        let price = 180 + (i % 8) * 45;
+        let toll = Math.round(price * 0.55);
+
+        if (isCorner) {
+          name = cfg.corners[i];
+          price = 0;
+          toll = 0;
+        } else if (isLab) {
+          name = cfg.labName;
+          price = 0;
+          toll = 0;
+        } else if (legInfo) {
+          name = legInfo.label;
+          price = legInfo.price;
+          toll = legInfo.toll;
+        }
+
+        list.push({
+          index: i,
+          name,
+          groupIdx,
+          colorHex,
+          isCorner,
+          isLab,
+          isLegendary: Boolean(legInfo),
+          legKey: legInfo?.key || null,
+          awakenedName: legInfo?.awakened || null,
+          price,
+          toll,
+          ownerId: null,
+          tier: 0,
+          awakened: false
+        });
+      }
+      return list;
+    }
+
+    function rebuildBoard() {
+      disposeGroup(boardGroup);
+      disposeGroup(entityGroup);
+      tileMeshes.length = 0;
+      playerMeshes.length = 0;
+
+      const cfg = THEMES[state.theme];
+      state.tiles = createTilesData(state.theme);
+
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(15.6, 0.3, 15.6),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
+      );
+      deck.position.y = -0.22;
+      deck.receiveShadow = true;
+      boardGroup.add(deck);
+
+      for (const tile of state.tiles) {
+        const [x, z] = tileCoords(tile.index);
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+
+        const base = new THREE.Mesh(
+          new THREE.BoxGeometry(1.56, 0.34, 1.56),
+          new THREE.MeshStandardMaterial({
+            color: tile.index === CORNER_FLIGHT ? 0x1d4ed8 : tile.isCorner ? 0x334155 : 0x0f172a
+          })
+        );
+        base.receiveShadow = true;
+        group.add(base);
+
+        const label = makeLabelSprite(tile.name, tile.colorHex);
+        label.position.set(0, 0.19, 0);
+        const labelHolder = new THREE.Group();
+        labelHolder.rotation.y = edgeLabelRotationY(tile.index);
+        labelHolder.add(label);
+        group.add(labelHolder);
+
+        const model = buildTileModel(tile, state.theme);
+        if (model) group.add(model);
+
+        group.traverse(child => { child.userData.tileIndex = tile.index; });
+        boardGroup.add(group);
+        tileMeshes.push(group);
+      }
+
+      buildCenterDiorama(state.theme);
+
+      const pColors = [0xf97316, 0x22c55e, 0xeab308, 0xec4899];
+      state.players.forEach((p, idx) => {
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.26, 0.32, 0.72, 16),
+          new THREE.MeshStandardMaterial({ color: pColors[idx % pColors.length] })
+        );
+        mesh.castShadow = true;
+        const [x, z] = tileCoords(p.pos);
+        mesh.position.set(x, 0.65, z);
+        entityGroup.add(mesh);
+        playerMeshes.push(mesh);
+      });
+    }
+
+    function currentPlayer() {
+      return state.players[state.turn % state.players.length];
+    }
+
+    function setFlightHighlight(active) {
+      document.getElementById('flight-banner').style.display = active ? 'block' : 'none';
+      const curPos = state.players.length ? currentPlayer().pos : -1;
+      tileMeshes.forEach((g, idx) => {
+        const base = g.children[0];
+        if (!base) return;
+        const highlight = active && idx !== curPos;
+        base.material.emissive.setHex(highlight ? 0x2563eb : 0x000000);
+        base.material.emissiveIntensity = highlight ? 0.65 : 0;
+      });
+    }
+
+    function syncUI() {
+      const cfg = THEMES[state.theme];
+      document.getElementById('theme-badge').textContent = state.phase === 'NEW_GAME_SETUP' ? '테마 미선택' : cfg.label;
+      document.getElementById('debug-badge').style.display = state.debug ? 'inline-block' : 'none';
+
+      const bar = document.getElementById('players-bar');
+      bar.innerHTML = '';
+      state.players.forEach((p, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'p-chip' + (i === state.turn % state.players.length && state.phase !== 'NEW_GAME_SETUP' ? ' active' : '');
+        chip.textContent = `${p.name}: ${p.gold}G (칸 #${p.pos}${p.pendingFlight ? ' · ✈대기' : ''})`;
+        bar.appendChild(chip);
+      });
+
+      if (state.phase === 'NEW_GAME_SETUP') {
+        document.getElementById('status-text').textContent = '새 게임 설정 대기 중';
+        document.getElementById('btn-roll').disabled = true;
+        document.getElementById('btn-buy').disabled = true;
+        document.getElementById('btn-cancel-flight').style.display = 'none';
+        document.getElementById('btn-pay-escape').style.display = 'none';
+        return;
+      }
+
+      const p = currentPlayer();
+      const tile = state.tiles[p.pos];
+      const flightMode = state.phase === 'FLIGHT_SELECT';
+
+      document.getElementById('status-text').textContent =
+        `${p.name} 턴 | ${tile.name} (#${p.pos}) | 상태: ${state.phase}`;
+      document.getElementById('btn-roll').disabled = state.phase !== 'IDLE';
+      document.getElementById('btn-cancel-flight').style.display = flightMode ? 'inline-block' : 'none';
+      document.getElementById('btn-pay-escape').style.display = (p.jailTurns > 0 && state.phase === 'IDLE') ? 'inline-block' : 'none';
+
+      const canBuyOrUpgrade = state.phase === 'IDLE' && !tile.isCorner && !tile.isLab && (
+        (tile.ownerId === null && p.gold >= tile.price) ||
+        (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3 && p.gold >= Math.round(tile.price * 0.6)) ||
+        (tile.ownerId === p.id && tile.isLegendary && !tile.awakened && p.gold >= Math.round(tile.price * 0.8))
+      );
+      document.getElementById('btn-buy').disabled = !canBuyOrUpgrade;
+    }
+
+    function startPlayerTurn() {
+      const p = currentPlayer();
+      if (p.pendingFlight) {
+        state.phase = 'FLIGHT_SELECT';
+        setFlightHighlight(true);
+        logEvent(`${p.name}님: 공중날기/세계여행 티켓 사용! 이동할 타일을 클릭하세요.`);
+      } else {
+        state.phase = 'IDLE';
+        setFlightHighlight(false);
+      }
+      syncUI();
+    }
+
+    function finishTurn(grantExtraTurn = false) {
+      setFlightHighlight(false);
+      if (!grantExtraTurn) {
+        state.doublesStreak = 0;
+        state.turn = (state.turn + 1) % state.players.length;
+      }
+      startPlayerTurn();
+    }
+
+    function hasMonopoly(ownerId, groupIdx) {
+      const groupTiles = state.tiles.filter(t => t.groupIdx === groupIdx && !t.isCorner && !t.isLab && !t.isLegendary);
+      return groupTiles.length > 0 && groupTiles.every(t => t.ownerId === ownerId);
+    }
+
+    function legendaryMultiplier(ownerId) {
+      const count = state.tiles.filter(t => t.isLegendary && t.ownerId === ownerId).length;
+      return [1, 1, 1.5, 2.2, 3][count] || 1;
+    }
+
+    function animateFlight(player, targetIdx, onDone) {
+      const mesh = playerMeshes[player.id];
+      const [sx, sz] = tileCoords(player.pos);
+      const [ex, ez] = tileCoords(targetIdx);
+      const startTime = performance.now();
+      const duration = 650;
+
+      activeFlightAnim = (now) => {
+        const t = Math.min(1, (now - startTime) / duration);
+        const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+        mesh.position.set(
+          sx + (ex - sx) * ease,
+          0.65 + Math.sin(Math.PI * t) * 3.6,
+          sz + (ez - sz) * ease
+        );
+        if (t >= 1) {
+          activeFlightAnim = null;
+          mesh.position.set(ex, 0.65, ez);
+          onDone();
+        }
+      };
+    }
+
+    function resolveArrival(p, targetIdx, grantExtraTurn = false) {
+      const passedStart = targetIdx < p.pos && targetIdx !== 0;
+      p.pos = targetIdx;
+      const [x, z] = tileCoords(targetIdx);
+      playerMeshes[p.id].position.set(x, 0.65, z);
+
+      if (passedStart) {
+        p.gold += START_BONUS_G;
+        logEvent(`${p.name}님 출발지 경유 보너스 +${START_BONUS_G}G`);
+      }
+
+      const tile = state.tiles[targetIdx];
+      if (targetIdx === CORNER_FLIGHT) {
+        p.pendingFlight = true;
+        logEvent(`${p.name}님이 [${tile.name}]에 도착했습니다. 다음 턴에 목적지를 선택합니다.`);
+        finishTurn(false);
+        return;
+      }
+      if (targetIdx === CORNER_LOCK) {
+        p.jailTurns = 3;
+        logEvent(`${p.name}님이 [${tile.name}]에 갇혔습니다. (더블 탈출 또는 200G)`);
+        finishTurn(false);
+        return;
+      }
+      if (tile.isLab) {
+        const delta = (Math.random() < 0.5 ? -1 : 1) * 200;
+        p.gold = Math.max(0, p.gold + delta);
+        logEvent(`${p.name}님 [${tile.name}] 이벤트: ${delta >= 0 ? '+' : ''}${delta}G`);
+        finishTurn(grantExtraTurn);
+        return;
+      }
+      if (!tile.isCorner && tile.ownerId !== null && tile.ownerId !== p.id) {
+        const owner = state.players[tile.ownerId];
+        const mult = tile.isLegendary
+          ? legendaryMultiplier(owner.id)
+          : (hasMonopoly(owner.id, tile.groupIdx) ? 2 : 1);
+        const fee = Math.round(tile.toll * (1 + tile.tier * 0.45) * mult);
+        const paid = Math.min(p.gold, fee);
+        p.gold -= paid;
+        owner.gold += paid;
+        logEvent(`${p.name}님 → ${owner.name}님 통행료 ${paid}G (${tile.name})`);
+      }
+
+      finishTurn(grantExtraTurn);
+    }
+
+    function rollDice() {
+      if (state.phase !== 'IDLE') return;
+      const p = currentPlayer();
+      state.phase = 'ROLLING';
+      syncUI();
+
+      const d1 = 1 + Math.floor(Math.random() * 6);
+      const d2 = 1 + Math.floor(Math.random() * 6);
+      const isDouble = d1 === d2;
+      document.getElementById('dice-text').textContent = `주사위: ${d1} + ${d2}${isDouble ? ' (더블!)' : ''}`;
+
+      if (p.jailTurns > 0) {
+        if (isDouble) {
+          p.jailTurns = 0;
+          logEvent(`${p.name}님 더블 탈출 성공!`);
+        } else {
+          p.jailTurns -= 1;
+          logEvent(`${p.name}님 탈출 실패 (남은 턴: ${p.jailTurns})`);
+          finishTurn(false);
+          return;
+        }
+      }
+
+      let extra = false;
+      if (isDouble) {
+        state.doublesStreak += 1;
+        if (state.doublesStreak >= 3) {
+          logEvent(`${p.name}님 3연속 더블로 감금!`);
+          p.jailTurns = 3;
+          resolveArrival(p, CORNER_LOCK, false);
+          return;
+        }
+        extra = true;
+      } else {
+        state.doublesStreak = 0;
+      }
+
+      const nextPos = (p.pos + d1 + d2) % TILE_COUNT;
+      resolveArrival(p, nextPos, extra);
+    }
+
+    function buyOrUpgrade() {
+      if (state.phase !== 'IDLE') return;
+      const p = currentPlayer();
+      const tile = state.tiles[p.pos];
+      if (tile.isCorner || tile.isLab) return;
+
+      if (tile.ownerId === null && p.gold >= tile.price) {
+        p.gold -= tile.price;
+        tile.ownerId = p.id;
+        logEvent(`${p.name}님이 [${tile.name}]을(를) ${tile.price}G에 매입했습니다.`);
+      } else if (tile.ownerId === p.id && tile.isLegendary && !tile.awakened) {
+        const cost = Math.round(tile.price * 0.8);
+        if (p.gold >= cost) {
+          p.gold -= cost;
+          tile.awakened = true;
+          tile.name = tile.awakenedName;
+          rebuildBoard();
+          logEvent(`${p.name}님이 [${tile.name}] 각성에 성공했습니다!`);
+        }
+      } else if (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3) {
+        const cost = Math.round(tile.price * 0.6);
+        if (p.gold >= cost) {
+          p.gold -= cost;
+          tile.tier += 1;
+          rebuildBoard();
+          logEvent(`${p.name}님이 [${tile.name}]을(를) ${tile.tier}단계로 강화했습니다.`);
+        }
+      }
+      syncUI();
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function resolveTileIndex(obj) {
+      let cur = obj;
+      while (cur) {
+        if (typeof cur.userData?.tileIndex === 'number') return cur.userData.tileIndex;
+        cur = cur.parent;
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (state.phase !== 'FLIGHT_SELECT') return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObjects(tileMeshes, true);
+      for (const h of hits) {
+        const targetIdx = resolveTileIndex(h.object);
+        const p = currentPlayer();
+        if (targetIdx !== null && targetIdx !== p.pos) {
+          p.pendingFlight = false;
+          state.phase = 'FLYING';
+          setFlightHighlight(false);
+          syncUI();
+          animateFlight(p, targetIdx, () => resolveArrival(p, targetIdx, false));
+          return;
+        }
+      }
+    });
+
+    document.getElementById('btn-start-game').addEventListener('click', () => {
+      const theme = document.getElementById('setup-theme').value;
+      const count = Number(document.getElementById('setup-players').value);
+      state.theme = theme;
+      state.turn = 0;
+      state.doublesStreak = 0;
+      state.players = Array.from({ length: count }, (_, id) => ({
+        id,
+        name: `P${id + 1}`,
+        gold: 2500,
+        pos: 0,
+        pendingFlight: false,
+        jailTurns: 0
+      }));
+      document.getElementById('modal-backdrop').style.display = 'none';
+      rebuildBoard();
+      logEvent(`새 게임 시작: [${THEMES[theme].label}] (${count}인)`);
+      startPlayerTurn();
+    });
+
+    document.getElementById('btn-new-game').addEventListener('click', () => {
+      state.phase = 'NEW_GAME_SETUP';
+      setFlightHighlight(false);
+      document.getElementById('modal-backdrop').style.display = 'flex';
+      syncUI();
+    });
+
+    document.getElementById('btn-pay-escape').addEventListener('click', () => {
+      const p = currentPlayer();
+      if (p.jailTurns <= 0 || p.gold < ESCAPE_FINE_G) return;
+      p.gold -= ESCAPE_FINE_G;
+      p.jailTurns = 0;
+      logEvent(`${p.name}님이 ${ESCAPE_FINE_G}G를 내고 탈출했습니다.`);
+      syncUI();
+    });
+
+    document.getElementById('btn-cancel-flight').addEventListener('click', () => {
+      const p = currentPlayer();
+      p.pendingFlight = false;
+      setFlightHighlight(false);
+      state.phase = 'IDLE';
+      logEvent(`${p.name}님이 비행 티켓 사용을 취소했습니다.`);
+      syncUI();
+    });
+
+    document.getElementById('btn-roll').addEventListener('click', rollDice);
+    document.getElementById('btn-buy').addEventListener('click', buyOrUpgrade);
+
+    window.addEventListener('keydown', (e) => {
+      if (!state.debug || state.phase === 'NEW_GAME_SETUP' || !e.altKey) return;
+      const p = currentPlayer();
+      if (e.code === 'Digit1') {
+        p.pendingFlight = false;
+        resolveArrival(p, CORNER_FLIGHT, false);
+      } else if (e.code === 'Digit2') {
+        resolveArrival(p, CORNER_LOCK, false);
+      } else if (e.code === 'Digit3') {
+        resolveArrival(p, 7, false);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    syncUI();
+
+    (function animate(now) {
+      requestAnimationFrame(animate);
+      if (activeFlightAnim) activeFlightAnim(now);
+      if (dioramaGroup.children[1]) dioramaGroup.children[1].rotation.y += 0.008;
+      controls.update();
+      renderer.render(scene, camera);
+    })(0);
+  </script>
+</body>
+</html>
