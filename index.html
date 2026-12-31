@@ -212,6 +212,12 @@
       <button class="secondary" id="action-pass">넘어가기</button>
     </div>
   </div>
+  <div id="team-backdrop" style="position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,.9);">
+    <div class="modal-card">
+      <h2 id="team-title"></h2>
+      <div id="team-list" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;"></div>
+    </div>
+  </div>
   <div id="modal-backdrop">
   <div class="modal-card">
     <h2>새 게임</h2>
@@ -239,7 +245,10 @@
         <option value="3" selected>3명</option>
       </select>
     </label>
-    <button id="btn-start-game">게임 시작</button>
+    <label class="field">봇 난이도
+        <select id="setup-level"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select>
+      </label>
+      <button id="btn-start-game">게임 시작</button>
   </div>
 </div>
 
@@ -576,7 +585,7 @@
 
       const pColors = PLAYER_COLORS;
       state.players.forEach((p, idx) => {
-        const mesh = makePiece(pColors[idx % pColors.length]);
+        const mesh = makePiece(pColors[idx % pColors.length], p.kind);
         const [x, z] = piecePos(idx, p.pos);
         mesh.position.set(x, PIECE_Y, z);
         entityGroup.add(mesh);
@@ -758,7 +767,42 @@
     }
 
     // 모자 쓰고 배낭 멘 복셀 탐험가 (모자·옷이 플레이어 색)
-    function makePiece(color) {
+    const TEAMS = [
+      { kind: 'explorer', icon: '🧢', name: '탐험가', color: 0xef4444 },
+      { kind: 'cat', icon: '🐱', name: '고양이', color: 0xf97316 },
+      { kind: 'king', icon: '👑', name: '임금님', color: 0xeab308 },
+      { kind: 'rabbit', icon: '🐰', name: '토끼', color: 0x22c55e },
+      { kind: 'robot', icon: '🤖', name: '로봇', color: 0x3b82f6 },
+      { kind: 'wizard', icon: '🧙', name: '마법사', color: 0xa855f7 }
+    ];
+
+    // 플레이어부터 봇까지 차례로 팀 고르기 (중복 불가)
+    function pickTeams(players) {
+      const box = document.getElementById('team-backdrop');
+      const list = document.getElementById('team-list');
+      return new Promise(resolve => {
+        const taken = [];
+        const next = () => {
+          const p = players[taken.length];
+          if (!p) { box.style.display = 'none'; resolve(); return; }
+          document.getElementById('team-title').textContent = `${p.name} 팀 선택`;
+          list.textContent = '';
+          for (const team of TEAMS) {
+            const b = document.createElement('button');
+            b.innerHTML = `<div style="font-size:40px">${team.icon}</div>${team.name}`;
+            b.style.background = '#' + team.color.toString(16).padStart(6, '0');
+            b.disabled = taken.includes(team);
+            b.addEventListener('click', () => {
+              taken.push(team); p.kind = team.kind; PLAYER_COLORS[p.id] = team.color; next();
+            });
+            list.appendChild(b);
+          }
+        };
+        box.style.display = 'flex'; next();
+      });
+    }
+
+    function makePiece(color, kind) {
       const g = new THREE.Group();
       const add = (w, h, d, c, x, y, z) => {
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c }));
@@ -771,8 +815,22 @@
       }
       add(0.34, 0.3, 0.22, color, 0, 0.35, 0);             // 몸
       add(0.4, 0.34, 0.36, 0xfcd9b6, 0, 0.67, 0);          // 머리
-      add(0.44, 0.14, 0.4, color, 0, 0.9, 0);              // 모자
-      add(0.3, 0.05, 0.16, color, 0, 0.85, 0.27);          // 챙
+      if (kind === 'cat') {
+        for (const x of [-0.13, 0.13]) add(0.12, 0.16, 0.1, color, x, 0.92, 0);
+        add(0.06, 0.06, 0.28, color, 0, 0.3, -0.34);
+      } else if (kind === 'rabbit') {
+        for (const x of [-0.1, 0.1]) { add(0.1, 0.36, 0.08, color, x, 1.02, 0); add(0.05, 0.26, 0.02, 0xfbcfe8, x, 1.02, 0.05); }
+      } else if (kind === 'king') {
+        add(0.36, 0.08, 0.32, 0xfacc15, 0, 0.88, 0);
+        for (const x of [-0.13, 0, 0.13]) add(0.07, 0.12, 0.07, 0xfacc15, x, 0.98, 0.1);
+      } else if (kind === 'robot') {
+        add(0.44, 0.1, 0.4, 0x94a3b8, 0, 0.88, 0); add(0.04, 0.2, 0.04, 0x94a3b8, 0, 1.02, 0); add(0.12, 0.1, 0.12, color, 0, 1.16, 0);
+      } else if (kind === 'wizard') {
+        [0.56, 0.4, 0.26, 0.12].forEach((w, i) => add(w, 0.12, w, color, 0, 0.88 + i * 0.12, 0));
+      } else {
+        add(0.44, 0.14, 0.4, color, 0, 0.9, 0);
+        add(0.3, 0.05, 0.16, color, 0, 0.85, 0.27);
+      }
       add(0.26, 0.26, 0.12, 0x92400e, 0, 0.37, -0.17);     // 배낭
       return g;
     }
@@ -833,7 +891,7 @@
         return;
       }
       const action = getAction(p, tile);
-      if (action && p.isBot) action.run();
+      if (action && p.isBot) { if (botWants(p, action.cost, tile)) action.run(); }
       else if (action) { askAction(tile, action, grantExtraTurn); return; }
       finishTurn(grantExtraTurn);
     }
@@ -914,6 +972,17 @@
     }
 
     // 지금 칸에서 할 수 있는 일 (없으면 null)
+    function botWants(p, cost, tile, takeover) {
+      if (state.level === 'easy') return !takeover && Math.random() < 0.5;
+      if (state.level !== 'hard') return !takeover || p.gold - cost >= 600;
+      // 어려움: 가장 비싼 상대 통행료만큼 남기되, 구역 독점이 되면 과감하게
+      const completes = !tile.isLegendary && state.tiles
+        .filter(t => t.groupIdx === tile.groupIdx && t !== tile && !t.isCorner && !t.isLab && !t.isLegendary)
+        .every(t => t.ownerId === p.id);
+      const danger = Math.max(0, ...state.tiles.filter(t => t.ownerId !== null && t.ownerId !== p.id).map(t => t.toll * TOLL_MULT[t.tier]));
+      return p.gold - cost >= (completes ? 100 : Math.min(900, Math.round(danger)));
+    }
+
     function getAction(p, tile) {
       if (tile.isCorner || tile.isLab) return null;
       let title, cost, apply;
@@ -946,7 +1015,7 @@
         refreshTileModelOnly(tile);
         logEvent(`${p.name}님 [${tile.name}] 인수 (-${cost}G)`);
       };
-      if (p.isBot) { if (p.gold - cost >= 600) run(); return false; }
+      if (p.isBot) { if (botWants(p, cost, tile, true)) run(); return false; }
       state.phase = 'DECIDE';
       openModal(`${tile.name} ${verb}`, `통행료를 냈어요. 비용 ${cost}G, 보유 ${p.gold}G`, verb, '넘어가기',
         yes => {
@@ -1117,7 +1186,9 @@
       const theme = document.getElementById('setup-theme').value;
       state.theme = theme; state.turn = 0; state.doublesStreak = 0;
       state.players = buildPlayers(Number(totalSelect.value), Number(botSelect.value));
+      state.level = document.getElementById('setup-level').value;
       document.getElementById('modal-backdrop').style.display = 'none';
+      await pickTeams(state.players);
       document.getElementById('log-box').textContent = '';
       document.getElementById('dice-text').textContent = '';
       rebuildBoard();
