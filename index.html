@@ -1,2005 +1,262 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>3D 복셀 마블 (Voxel Marble)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Voxel Marble 3D</title>
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: #0f172a; color: #f8fafc;
-    }
-    #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .glass {
-      background: rgba(15, 23, 42, 0.80);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(148, 163, 184, 0.28);
-    }
-    .btn-3d {
-      transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.1s ease;
-    }
-    .btn-3d:active:not(:disabled) { transform: translateY(2px) scale(0.98); }
-    .btn-3d:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.4); }
-    #log-list::-webkit-scrollbar { width: 4px; }
-    #log-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 99px; }
-    .pulse-ring { animation: pulseRing 1.6s infinite; }
-    @keyframes pulseRing {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55); }
-      50% { box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); }
-    }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0f172a; color: #f8fafc; font-family: sans-serif; }
+    #hud { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; z-index: 10; }
+    .panel { pointer-events: auto; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 8px 12px; }
+    button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; background: #3b82f6; color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #flight-banner { display: none; position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); background: #1d4ed8; padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 20; }
+    #controls { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 20; }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="./js/voxel-builder.js"></script>
+  <script src="./js/voxel-models-landmarks.js"></script>
+  <script src="./js/voxel-models-legendaries.js"></script>
+  <script src="./js/voxel-models-pokemon.js"></script>
 </head>
 <body>
-  <!-- 3D WebGL Canvas Container -->
-  <div id="canvas-container"></div>
-
-  <!-- =========================================================
-       TOP HUD: Player Cards, Theme Pill & Controls
-  ========================================================== -->
-  <div id="hud-top" class="hidden fixed top-0 left-0 right-0 z-10 p-2 sm:p-4 pointer-events-none flex justify-between items-start gap-2">
-    <!-- Player 1 Card -->
-    <div id="p0-card" class="glass pointer-events-auto rounded-2xl p-2.5 sm:p-3.5 w-[45%] sm:w-64 shadow-xl border-2 border-blue-400 transition-all">
-      <div class="flex items-center justify-between gap-1.5">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-3.5 h-3.5 rounded-full bg-blue-500 ring-2 ring-blue-200 shrink-0"></div>
-          <span id="p0-name" class="font-bold text-xs sm:text-sm truncate">플레이어 1</span>
-        </div>
-        <span id="p0-turn-badge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-500/30 text-blue-200 shrink-0">차례</span>
-      </div>
-      <div class="mt-1.5 flex items-baseline justify-between">
-        <span id="p0-money" class="text-base sm:text-xl font-extrabold text-amber-300">2,500G</span>
-        <span id="p0-assets" class="text-[10px] sm:text-xs text-slate-300">보유 0</span>
-      </div>
-      <div id="p0-badges" class="mt-1.5 flex flex-wrap gap-1"></div>
-    </div>
-
-    <!-- Center Pill & Quick Utility Buttons -->
-    <div class="hidden md:flex flex-col items-center gap-1.5 pointer-events-auto">
-      <div id="hud-theme-pill" class="glass px-4 py-1.5 rounded-full text-xs font-extrabold tracking-wide text-slate-100 shadow-lg">
-        ⚡ 포켓몬 메가진화
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button onclick="resetCamera()" class="glass hover:bg-slate-700/80 px-3 py-1 rounded-full text-[11px] font-semibold text-slate-200 transition">
-          🎥 시점 초기화
-        </button>
-        <button onclick="openSettings()" class="glass hover:bg-slate-700/80 px-3 py-1 rounded-full text-[11px] font-semibold text-slate-200 transition">
-          ⚙️ 설정
-        </button>
-      </div>
-    </div>
-
-    <!-- Player 2 / AI Card -->
-    <div id="p1-card" class="glass pointer-events-auto rounded-2xl p-2.5 sm:p-3.5 w-[45%] sm:w-64 shadow-xl border-2 border-slate-600/50 transition-all">
-      <div class="flex items-center justify-between gap-1.5">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-3.5 h-3.5 rounded-full bg-rose-500 ring-2 ring-rose-200 shrink-0"></div>
-          <span id="p1-name" class="font-bold text-xs sm:text-sm truncate">AI 트레이너</span>
-        </div>
-        <span id="p1-turn-badge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/30 text-rose-200 shrink-0">차례</span>
-      </div>
-      <div class="mt-1.5 flex items-baseline justify-between">
-        <span id="p1-money" class="text-base sm:text-xl font-extrabold text-amber-300">2,500G</span>
-        <span id="p1-assets" class="text-[10px] sm:text-xs text-slate-300">보유 0</span>
-      </div>
-      <div id="p1-badges" class="mt-1.5 flex flex-wrap gap-1"></div>
-    </div>
+  <div id="hud">
+    <div class="panel" id="status-text">초기화 중...</div>
+    <div class="panel" id="debug-hint" style="display:none;">DEBUG: Alt+1 공중날기 / Alt+2 잠만보</div>
+  </div>
+  <div id="flight-banner">공중날기/세계여행 활성화: 이동할 보드 타일을 클릭하세요</div>
+  <div id="controls">
+    <button id="btn-roll">주사위 굴리기</button>
+    <button id="btn-cancel-flight" style="display:none;background:#475569;">선택 취소</button>
   </div>
 
-  <!-- Mobile Utility Buttons -->
-  <div id="mobile-utils" class="hidden md:hidden fixed top-28 right-2 z-10 flex flex-col gap-1.5">
-    <button onclick="openSettings()" class="glass p-2.5 rounded-full text-sm shadow-lg" title="설정">⚙️</button>
-    <button onclick="resetCamera()" class="glass p-2.5 rounded-full text-sm shadow-lg" title="시점 초기화">🎥</button>
-  </div>
-
-  <!-- =========================================================
-       FLIGHT DESTINATION SELECTION BANNER (Next-Turn Flight)
-  ========================================================== -->
-  <div id="flight-banner" class="hidden fixed top-24 md:top-20 left-1/2 -translate-x-1/2 z-20 glass rounded-2xl px-4 py-2.5 border-2 border-sky-400 pulse-ring text-center shadow-2xl max-w-[92vw]">
-    <div id="flight-banner-title" class="text-xs sm:text-sm font-extrabold text-sky-300">🕊️ 공중날기 모드: 이동할 칸을 선택하세요!</div>
-    <div class="text-[11px] text-slate-200 mt-0.5">3D 보드의 타일을 직접 클릭하거나 아래 퀵 선택 버튼을 누르세요.</div>
-  </div>
-
-  <!-- =========================================================
-       BOTTOM HUD: Collapsible Event Log & Action Controls
-  ========================================================== -->
-  <div id="hud-bottom" class="hidden fixed bottom-0 left-0 right-0 z-10 p-2 sm:p-4 pointer-events-none flex flex-col sm:flex-row justify-between items-end gap-2">
-    <!-- Collapsible Event Log -->
-    <div class="glass pointer-events-auto rounded-2xl p-2.5 w-full sm:w-80 shadow-xl transition-all">
-      <div class="flex items-center justify-between mb-1">
-        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">📜 게임 로그</span>
-        <button id="btn-toggle-log" onclick="toggleLog()" class="text-[10px] font-bold text-slate-300 hover:text-white px-1.5 py-0.5 rounded bg-slate-700/60">접기</button>
-      </div>
-      <div id="log-list" class="overflow-y-auto space-y-1 text-xs text-slate-200 pr-1 max-h-24 sm:max-h-32"></div>
-    </div>
-
-    <!-- Right Action Bar -->
-    <div class="pointer-events-auto flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
-      <div id="dice-readout" class="hidden glass rounded-2xl px-3.5 py-2 text-center shadow-lg">
-        <div class="text-[10px] text-slate-400 font-semibold">주사위</div>
-        <div id="dice-values" class="text-base sm:text-lg font-extrabold text-white leading-tight">-</div>
-      </div>
-
-      <!-- Pay Fine Button (Visible only when trapped on own turn) -->
-      <button id="btn-pay-fine" onclick="onPayFineClicked()" class="hidden btn-3d bg-gradient-to-b from-emerald-400 to-teal-500 text-slate-950 font-extrabold text-xs sm:text-sm px-4 py-3.5 rounded-2xl shadow-[0_5px_0_#0f766e]">
-        💰 200G 내고 탈출
-      </button>
-
-      <!-- Quick Flight Picker Button (Visible during Flight Selection Mode) -->
-      <button id="btn-flight-picker" onclick="openFlightPickerModal()" class="hidden btn-3d bg-gradient-to-b from-sky-400 to-blue-500 text-slate-950 font-extrabold text-sm sm:text-base px-6 py-3.5 rounded-2xl shadow-[0_5px_0_#1d4ed8]">
-        🗺️ 목적지 목록 열기
-      </button>
-
-      <!-- Main Roll Dice Button -->
-      <button id="btn-roll" onclick="onRollClicked()" class="btn-3d flex-1 sm:flex-none bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-extrabold text-sm sm:text-base px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl shadow-[0_6px_0_#c2410c] flex items-center justify-center gap-2">
-        <span>🎲</span>
-        <span id="btn-roll-text">주사위 굴리기</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       START MODAL: New Game-Only Theme & Mode Selection
-  ========================================================== -->
-  <div id="start-modal" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
-    <div class="glass rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-slate-500/40 text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-xs font-bold mb-3">
-        🧊 3D VOXEL BOARD GAME
-      </div>
-      <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white">3D 복셀 마블</h1>
-      <p class="text-slate-300 text-sm mt-2">
-        테마와 모드를 선택해 새 게임을 시작하세요.<br>
-        <span class="text-xs text-slate-400">(테마는 새 게임 시작 시에만 선택 가능합니다 · 화폐 단위: 골드 G)</span>
-      </p>
-
-      <!-- Mode Selection -->
-      <div class="mt-6 text-left">
-        <div class="text-xs font-bold text-slate-400 mb-2">플레이 모드</div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <button id="mode-ai" onclick="selectMode('ai')" class="p-3 rounded-2xl border-2 border-amber-400 bg-amber-400/15 font-bold text-sm text-white transition">
-            🤖 1인 플레이 (vs AI)
-          </button>
-          <button id="mode-pvp" onclick="selectMode('pvp')" class="p-3 rounded-2xl border-2 border-slate-700 bg-slate-800/60 font-bold text-sm text-slate-300 hover:border-slate-500 transition">
-            👥 2인 로컬 플레이
-          </button>
-        </div>
-      </div>
-
-      <!-- Theme Selection -->
-      <div class="mt-5 text-left">
-        <div class="text-xs font-bold text-slate-400 mb-2">테마 선택</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button id="theme-pokemon" onclick="selectTheme('pokemon')" class="p-3.5 rounded-2xl border-2 border-amber-400 bg-amber-400/15 text-left transition">
-            <div class="font-extrabold text-sm text-white">⚡ 포켓몬 메가진화</div>
-            <div class="text-[11px] text-slate-300 mt-0.5">20종 3D 진화 + 4대 전설 원시/메가</div>
-          </button>
-          <button id="theme-world" onclick="selectTheme('world')" class="p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/60 text-left hover:border-slate-500 transition">
-            <div class="font-extrabold text-sm text-slate-200">🌍 세계 도시 여행</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">국기 도시 + 4단계 복셀 랜드마크</div>
-          </button>
-        </div>
-      </div>
-
-      <button onclick="startNewGame()" class="btn-3d mt-7 w-full bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-slate-950 font-extrabold text-base py-4 rounded-2xl shadow-lg">
-        게임 시작하기
-      </button>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       SETTINGS MODAL
-  ========================================================== -->
-  <div id="settings-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
-    <div class="glass rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-600/50">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-extrabold text-white">⚙️ 설정</h2>
-        <button onclick="closeSettings()" class="text-slate-400 hover:text-white text-2xl font-bold px-2 leading-none">×</button>
-      </div>
-      <div class="space-y-3">
-        <button onclick="toggleSound()" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-sm font-bold">
-          <span>🔊 효과음</span>
-          <span id="sound-status-text" class="text-emerald-400">켜짐</span>
-        </button>
-        <button onclick="resetCamera(); closeSettings();" class="w-full p-3.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-slate-200 text-sm font-bold">
-          🎥 카메라 시점 초기화
-        </button>
-        <button onclick="returnToStartScreen()" class="w-full p-3.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-200 text-sm font-bold">
-          🔄 새 게임 (테마 선택)
-        </button>
-      </div>
-      <button onclick="closeSettings()" class="mt-5 w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm font-bold text-white">
-        닫기
-      </button>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       ACTION MODAL (Buy / Evolve / Upgrade / Buyout / Events)
-  ========================================================== -->
-  <div id="action-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]">
-    <div class="glass rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl border border-slate-500/50 text-center">
-      <div id="action-badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold mb-2 bg-amber-400/20 text-amber-300">알림</div>
-      <h3 id="action-title" class="text-xl font-extrabold text-white">제목</h3>
-      <p id="action-desc" class="text-sm text-slate-200 mt-2 leading-relaxed whitespace-pre-line">설명</p>
-      <div id="action-buttons" class="mt-5 flex flex-col gap-2"></div>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       QUICK FLIGHT DESTINATION PICKER MODAL
-  ========================================================== -->
-  <div id="fly-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
-    <div class="glass rounded-3xl p-5 max-w-md w-full shadow-2xl border border-sky-400/50 max-h-[85vh] flex flex-col">
-      <div class="flex items-center justify-between">
-        <h3 id="fly-title" class="text-lg font-extrabold text-sky-300">🕊️ 목적지 선택</h3>
-        <button onclick="closeFlightPickerModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2">×</button>
-      </div>
-      <p class="text-xs text-slate-300 mt-1 mb-3">원하는 칸을 선택하거나 창을 닫고 3D 보드의 타일을 직접 클릭하세요.</p>
-      <div id="fly-grid" class="grid grid-cols-2 gap-2 overflow-y-auto pr-1"></div>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       GAME OVER MODAL
-  ========================================================== -->
-  <div id="gameover-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-    <div class="glass rounded-3xl p-7 max-w-sm w-full shadow-2xl border border-amber-400/60 text-center">
-      <div class="text-5xl mb-3">🏆</div>
-      <h2 id="winner-title" class="text-2xl font-extrabold text-amber-300">게임 종료!</h2>
-      <p id="winner-desc" class="text-sm text-slate-200 mt-2 whitespace-pre-line">승리했습니다!</p>
-      <button onclick="returnToStartScreen()" class="btn-3d mt-6 w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-extrabold text-base">
-        다시 플레이 (새 게임)
-      </button>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       MAIN GAME SCRIPT
-  ========================================================== -->
   <script>
-    // =========================================================
-    // 1. WEB AUDIO API SYNTHESIZED SFX (No External URLs)
-    // =========================================================
-    let audioCtx = null;
-    let soundEnabled = true;
+    const TILE_COUNT = 32;
+    const FLIGHT_TILES = new Set([24]); // 세계여행/공중날기 인덱스 (보드 정의에 맞게 조정)
+    const SNORLAX_TILE = 8;
+    const START_BONUS_G = 300;
 
-    function ensureAudio() {
-      if (!soundEnabled) return null;
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-      return audioCtx;
-    }
-
-    function playTone(freq, dur = 0.12, type = 'sine', vol = 0.11, delay = 0) {
-      const ctx = ensureAudio();
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
-      gain.gain.setValueAtTime(vol, ctx.currentTime + delay);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + delay);
-      osc.stop(ctx.currentTime + delay + dur);
-    }
-
-    const SFX = {
-      dice: () => { for (let i = 0; i < 5; i++) playTone(240 + Math.random() * 220, 0.05, 'triangle', 0.09, i * 0.065); },
-      hop: () => playTone(540, 0.06, 'sine', 0.07),
-      gold: () => { playTone(659, 0.09, 'triangle', 0.11, 0); playTone(880, 0.16, 'triangle', 0.11, 0.08); },
-      buy: () => { playTone(523, 0.09, 'triangle', 0.11, 0); playTone(659, 0.09, 'triangle', 0.11, 0.08); playTone(784, 0.16, 'triangle', 0.12, 0.16); },
-      evolve: () => { [440, 554, 659, 880].forEach((f, i) => playTone(f, 0.14 + i * 0.03, 'triangle', 0.12, i * 0.08)); },
-      legend: () => { playTone(196, 0.18, 'sawtooth', 0.08, 0); playTone(293, 0.18, 'sawtooth', 0.08, 0.1); playTone(587, 0.28, 'triangle', 0.13, 0.2); playTone(880, 0.35, 'triangle', 0.14, 0.32); },
-      toll: () => { playTone(280, 0.14, 'sawtooth', 0.08, 0); playTone(200, 0.2, 'sawtooth', 0.08, 0.12); },
-      fly: () => { for (let i = 0; i < 6; i++) playTone(320 + i * 95, 0.08, 'sine', 0.08, i * 0.05); },
-      chance: () => { playTone(587, 0.09, 'sine', 0.1, 0); playTone(740, 0.09, 'sine', 0.1, 0.09); playTone(880, 0.16, 'sine', 0.1, 0.18); },
-      win: () => { [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.22, 'triangle', 0.14, i * 0.14)); }
+    const state = {
+      theme: 'pokemon', // 'world' | 'pokemon' (새 게임에서만 선택)
+      phase: 'IDLE',    // IDLE | ROLLING | MOVING | FLIGHT_SELECT | FLYING | RESOLVING
+      turn: 0,
+      players: [
+        { id: 0, name: 'P1', gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+        { id: 1, name: 'P2', gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }
+      ],
+      debug: location.hostname === 'localhost' || new URLSearchParams(location.search).get('debug') === '1'
     };
 
-    // =========================================================
-    // 2. MODULAR VOXEL_MODELS BLUEPRINT DICTIONARY ([x, y, z, color])
-    // =========================================================
-    const VOXEL_MODELS = {
-      // Unowned Pokémon Tile Marker: Cute 3D Voxel Pokéball
-      pokeball: [
-        [-1,0,0,0xf8fafc],[0,0,0,0xf8fafc],[1,0,0,0xf8fafc],[0,0,1,0xf8fafc],[0,0,-1,0xf8fafc],
-        [-1,1,0,0x1e293b],[0,1,0,0x1e293b],[1,1,0,0x1e293b],[0,1,1,0xf8fafc],[0,1,-1,0x1e293b],
-        [-1,2,0,0xef4444],[0,2,0,0xef4444],[1,2,0,0xef4444],[0,2,1,0xef4444],[0,2,-1,0xef4444],
-        [0,3,0,0xdc2626]
-      ],
-
-      // Corner 0 (Pokémon): Pallet Town (태초마을)
-      pallet: [
-        [-2,0,-1,0xf8fafc],[-1,0,-1,0xf8fafc],[0,0,-1,0xf8fafc],[1,0,-1,0xf8fafc],
-        [-2,0,0,0xf8fafc],[-1,0,0,0x92400e],[0,0,0,0xf8fafc],[1,0,0,0x93c5fd],
-        [-2,1,-1,0xf8fafc],[-1,1,-1,0xf8fafc],[0,1,-1,0xf8fafc],[1,1,-1,0xf8fafc],
-        [-2,1,0,0xf8fafc],[-1,1,0,0xf8fafc],[0,1,0,0xf8fafc],[1,1,0,0xf8fafc],
-        [-2,2,-1,0xef4444],[-1,2,-1,0xef4444],[0,2,-1,0xef4444],[1,2,-1,0xef4444],
-        [-2,2,0,0xdc2626],[-1,2,0,0xdc2626],[0,2,0,0xdc2626],[1,2,0,0xdc2626],
-        [-1,3,-1,0xb91c1c],[0,3,-1,0xb91c1c],
-        [2,0,1,0x78350f],[2,1,1,0x22c55e],[2,2,1,0x16a34a],
-        [-2,0,1,0xef4444]
-      ],
-
-      // Corner 8 (Pokémon): Snorlax Blocking (잠만보 막기) - Lying horizontally
-      snorlax: [
-        [-2,0,-1,0x0f766e],[-1,0,-1,0x0f766e],[0,0,-1,0x0f766e],[1,0,-1,0x0f766e],[2,0,-1,0x0f766e],
-        [-2,0,0,0x115e59],[-1,0,0,0xfef3c7],[0,0,0,0xfef3c7],[1,0,0,0xfef3c7],[2,0,0,0x115e59],
-        [-2,0,1,0x115e59],[-1,0,1,0xfef3c7],[0,0,1,0xfef3c7],[1,0,1,0xfef3c7],[2,0,1,0x115e59],
-        [-1,1,0,0xfef3c7],[0,1,0,0xfef9c3],[1,1,0,0xfef3c7],
-        [-1,1,-1,0x0f766e],[0,1,-1,0x0f766e],[1,1,-1,0x0f766e],
-        [-3,0,0,0x0f766e],[-3,1,0,0x0f766e],[-3,1,1,0xfef3c7],[-3,2,0,0x0f766e],
-        [-4,2,-1,0x115e59],[-4,2,1,0x115e59],
-        [3,0,-1,0xfef3c7],[3,1,-1,0xd97706],[3,0,1,0xfef3c7],[3,1,1,0xd97706]
-      ],
-
-      // Corner 16 (Pokémon): Pokémon Center (포켓몬센터)
-      pokecenter: [
-        [-2,0,-1,0xf8fafc],[-1,0,-1,0xf8fafc],[0,0,-1,0xf8fafc],[1,0,-1,0xf8fafc],[2,0,-1,0xf8fafc],
-        [-2,0,0,0xf8fafc],[-1,0,0,0x38bdf8],[0,0,0,0x38bdf8],[1,0,0,0x38bdf8],[2,0,0,0xf8fafc],
-        [-2,1,-1,0xf8fafc],[-1,1,-1,0xf8fafc],[0,1,-1,0xf8fafc],[1,1,-1,0xf8fafc],[2,1,-1,0xf8fafc],
-        [-2,1,0,0xf8fafc],[-1,1,0,0xf8fafc],[0,1,0,0xf8fafc],[1,1,0,0xf8fafc],[2,1,0,0xf8fafc],
-        [-2,2,-1,0xef4444],[-1,2,-1,0xef4444],[0,2,-1,0xef4444],[1,2,-1,0xef4444],[2,2,-1,0xef4444],
-        [-2,2,0,0xdc2626],[-1,2,0,0xdc2626],[0,2,0,0xdc2626],[1,2,0,0xdc2626],[2,2,0,0xdc2626],
-        [-1,3,0,0xf8fafc],[0,3,0,0xef4444],[1,3,0,0xf8fafc],[0,3,1,0xf8fafc]
-      ],
-
-      // Corner 24 (Pokémon): Fly (공중날기) - Recognizable soaring blue winged bird over fluffy white clouds
-      fly: [
-        [-2,0,0,0xffffff],[-1,0,0,0xffffff],[0,0,0,0xffffff],[1,0,0,0xffffff],[2,0,0,0xffffff],
-        [-1,0,1,0xf1f5f9],[0,0,1,0xffffff],[1,0,1,0xf1f5f9],
-        [-1,0,-1,0xf1f5f9],[0,0,-1,0xffffff],[1,0,-1,0xf1f5f9],
-        [-1,1,0,0xffffff],[1,1,0,0xffffff],
-        [0,1,-2,0x7dd3fc],[0,2,-1,0x38bdf8],
-        [0,2,0,0x0284c7],[0,3,1,0x0369a1],[0,3,2,0x0ea5e9],
-        [0,4,2,0x0284c7],[0,4,3,0xfacc15],
-        [0,2,-1,0x0369a1],[-1,1,-2,0x38bdf8],[1,1,-2,0x38bdf8],
-        [-1,3,0,0x0ea5e9],[-2,3,0,0x38bdf8],[-3,4,0,0x7dd3fc],[-4,4,-1,0xe0f2fe],
-        [1,3,0,0x0ea5e9],[2,3,0,0x38bdf8],[3,4,0,0x7dd3fc],[4,4,-1,0xe0f2fe],
-        [-2,3,1,0x0284c7],[2,3,1,0x0284c7],[0,2,1,0xe0f2fe]
-      ],
-
-      // Side Center (Pokémon): Prof. Oak's Lab (오박사 연구소) - 2-story gabled-roof lab + side wing + antenna + tree
-      oaklab: [
-        [-2,0,-1,0xf8fafc],[-1,0,-1,0xf8fafc],[0,0,-1,0xf8fafc],[1,0,-1,0xf8fafc],
-        [-2,0,0,0xf8fafc],[-1,0,0,0xf8fafc],[0,0,0,0x38bdf8],[1,0,0,0xf8fafc],
-        [-2,1,-1,0xf8fafc],[-1,1,-1,0x93c5fd],[0,1,-1,0x93c5fd],[1,1,-1,0xf8fafc],
-        [-2,1,0,0xf8fafc],[-1,1,0,0x38bdf8],[0,1,0,0x38bdf8],[1,1,0,0xf8fafc],
-        [2,0,-1,0xe2e8f0],[2,0,0,0xe2e8f0],[2,1,-1,0x93c5fd],[2,1,0,0xe2e8f0],
-        [2,2,-1,0x94a3b8],[2,2,0,0x94a3b8],
-        [-2,2,-1,0x9a3412],[-1,2,-1,0x9a3412],[0,2,-1,0x9a3412],[1,2,-1,0x9a3412],
-        [-2,2,0,0xb45309],[-1,2,0,0xb45309],[0,2,0,0xb45309],[1,2,0,0xb45309],
-        [-2,3,-1,0x7c2d12],[-1,3,-1,0x9a3412],[0,3,-1,0x9a3412],[1,3,-1,0x7c2d12],
-        [-1,3,0,0xb45309],[0,3,0,0xb45309],
-        [2,3,-1,0x64748b],[2,4,-1,0xcbd5e1],[2,4,0,0xfacc15],
-        [-3,0,1,0x78350f],[-3,1,1,0x22c55e],[-3,2,1,0x16a34a],
-        [0,0,1,0xef4444],[1,0,1,0xffffff]
-      ],
-
-      // World Tour Corner & Event Sculptures
-      world_palm: [
-        [-1,0,0,0xfde047],[0,0,0,0xfacc15],[1,0,0,0xfde047],[0,0,1,0xfde047],[0,0,-1,0xfde047],
-        [0,1,0,0x92400e],[0,2,0,0x78350f],[0,3,0,0x92400e],
-        [-1,4,0,0x22c55e],[1,4,0,0x22c55e],[0,4,1,0x16a34a],[0,4,-1,0x16a34a],[0,4,0,0x4ade80],
-        [-2,3,0,0x16a34a],[2,3,0,0x16a34a]
-      ],
-      world_fountain: [
-        [-1,0,-1,0xcbd5e1],[0,0,-1,0xcbd5e1],[1,0,-1,0xcbd5e1],
-        [-1,0,0,0xcbd5e1],[0,0,0,0x38bdf8],[1,0,0,0xcbd5e1],
-        [-1,0,1,0xcbd5e1],[0,0,1,0xcbd5e1],[1,0,1,0xcbd5e1],
-        [0,1,0,0x94a3b8],[0,2,0,0x38bdf8],[-1,2,0,0x7dd3fc],[1,2,0,0x7dd3fc],[0,3,0,0xe0f2fe]
-      ],
-      world_plane: [
-        [0,1,-2,0xf8fafc],[0,1,-1,0xf8fafc],[0,1,0,0xf8fafc],[0,1,1,0x38bdf8],[0,1,2,0xf8fafc],
-        [-1,1,0,0xe2e8f0],[-2,1,0,0x0ea5e9],[-3,1,-1,0x0284c7],
-        [1,1,0,0xe2e8f0],[2,1,0,0x0ea5e9],[3,1,-1,0x0284c7],
-        [0,2,-2,0xef4444],[-1,1,-2,0xe2e8f0],[1,1,-2,0xe2e8f0]
-      ],
-      world_key: [
-        [-1,0,0,0x92400e],[0,0,0,0xb45309],[1,0,0,0x92400e],
-        [-1,1,0,0xd97706],[0,1,0,0xfacc15],[1,1,0,0xd97706],
-        [0,2,0,0xfacc15],[0,3,0,0xfef08a],[1,3,0,0xfacc15],[-1,3,0,0xfacc15],[0,4,0,0xfef08a]
-      ],
-      world_island: [
-        [-1,0,0,0xfde047],[0,0,0,0xfacc15],[1,0,0,0xfde047],[0,0,1,0x38bdf8],[0,0,-1,0x38bdf8],
-        [0,1,0,0x22c55e],[1,1,0,0xf8fafc],[1,2,0,0xef4444]
-      ],
-      world_island_mega: [
-        [-1,0,0,0xfde047],[0,0,0,0xfacc15],[1,0,0,0xfde047],[-1,0,1,0x38bdf8],[1,0,1,0x38bdf8],
-        [-1,1,0,0xf8fafc],[0,1,0,0xf8fafc],[1,1,0,0xf8fafc],
-        [0,2,0,0x0ea5e9],[0,3,0,0xfacc15],[-1,2,0,0x22c55e],[1,2,0,0x22c55e]
-      ],
-
-      // 4 Legendaries (Base & Dedicated Primal/Mega Blueprints)
-      groudon: [
-        [-1,0,0,0xdc2626],[1,0,0,0xdc2626],
-        [-1,1,0,0xdc2626],[0,1,0,0x1e293b],[1,1,0,0xdc2626],
-        [-1,2,0,0xdc2626],[0,2,0,0xdc2626],[1,2,0,0xdc2626],
-        [-2,2,0,0xb91c1c],[2,2,0,0xb91c1c],
-        [0,3,0,0xdc2626],[0,3,1,0xef4444],
-        [0,2,-1,0xf59e0b],[0,1,-2,0xdc2626],[0,1,-3,0xf59e0b]
-      ],
-      groudon_primal: [
-        [-1,0,0,0x450a0a],[1,0,0,0x450a0a],
-        [-1,1,0,0xfacc15],[0,1,0,0x0f172a],[1,1,0,0xfacc15],
-        [-2,1,0,0x991b1b],[2,1,0,0x991b1b],
-        [-1,2,0,0x7f1d1d],[0,2,0,0xf59e0b],[1,2,0,0x7f1d1d],
-        [-2,2,0,0xfacc15],[2,2,0,0xfacc15],
-        [-2,3,0,0xef4444],[2,3,0,0xef4444],
-        [-1,3,-1,0xf59e0b],[1,3,-1,0xf59e0b],
-        [0,3,0,0x7f1d1d],[0,3,1,0xfacc15],[0,4,0,0xf59e0b],[0,4,-1,0xfef08a],
-        [0,2,-1,0xfacc15],[0,1,-2,0x450a0a],[0,2,-2,0xf59e0b],[0,1,-3,0xfacc15],[0,2,-3,0xfef08a]
-      ],
-      kyogre: [
-        [0,0,0,0x1d4ed8],[-1,0,0,0x1d4ed8],[1,0,0,0x1d4ed8],
-        [0,1,0,0x2563eb],[-1,1,0,0x2563eb],[1,1,0,0x2563eb],
-        [-2,1,0,0x1e40af],[-3,1,0,0x38bdf8],[2,1,0,0x1e40af],[3,1,0,0x38bdf8],
-        [0,1,1,0xf8fafc],[0,0,1,0xf8fafc],
-        [0,1,-1,0x1d4ed8],[-1,1,-2,0x38bdf8],[1,1,-2,0x38bdf8]
-      ],
-      kyogre_primal: [
-        [0,0,0,0x172554],[-1,0,0,0x0284c7],[1,0,0,0x0284c7],
-        [0,1,0,0x0ea5e9],[-1,1,0,0x1d4ed8],[1,1,0,0x1d4ed8],[0,2,0,0xfef08a],
-        [-2,1,0,0x0284c7],[-3,1,0,0x38bdf8],[-4,2,0,0x7dd3fc],[-3,2,1,0xfef08a],
-        [2,1,0,0x0284c7],[3,1,0,0x38bdf8],[4,2,0,0x7dd3fc],[3,2,1,0xfef08a],
-        [0,1,1,0xe0f2fe],[0,0,1,0x38bdf8],
-        [0,1,-1,0x172554],[-1,1,-2,0x0284c7],[1,1,-2,0x0284c7],
-        [-2,2,-3,0x38bdf8],[2,2,-3,0x38bdf8]
-      ],
-      rayquaza: [
-        [0,0,-1,0x15803d],[0,1,-1,0x16a34a],[0,1,0,0x16a34a],
-        [0,2,0,0x15803d],[0,2,1,0x22c55e],[0,3,1,0x16a34a],
-        [0,4,0,0x22c55e],[0,4,1,0xfacc15],[-1,3,0,0xef4444],[1,3,0,0xef4444]
-      ],
-      rayquaza_mega: [
-        [0,0,-2,0x064e3b],[0,1,-1,0x065f46],[0,1,0,0x10b981],
-        [0,2,0,0x047857],[0,2,1,0x34d399],[0,3,1,0x10b981],
-        [0,4,0,0x34d399],[0,4,1,0xfacc15],[0,5,0,0xfacc15],
-        [-1,4,1,0xfacc15],[-2,4,0,0xfef08a],[-3,3,-1,0xf59e0b],
-        [1,4,1,0xfacc15],[2,4,0,0xfef08a],[3,3,-1,0xf59e0b],
-        [-1,3,0,0x10b981],[-2,3,0,0xfacc15],[-2,2,-1,0x065f46],
-        [1,3,0,0x10b981],[2,3,0,0xfacc15],[2,2,-1,0x065f46]
-      ],
-      mewtwo: [
-        [-1,0,0,0x9333ea],[1,0,0,0x9333ea],[0,1,0,0xf3e8ff],[0,2,0,0xf3e8ff],
-        [-1,2,0,0xe9d5ff],[1,2,0,0xe9d5ff],[0,3,0,0xf3e8ff],
-        [-1,4,0,0xd8b4fe],[1,4,0,0xd8b4fe],[0,1,-1,0x9333ea],[0,0,-2,0xa855f7]
-      ],
-      mewtwo_mega: [
-        [-1,0,0,0xe9d5ff],[1,0,0,0xe9d5ff],[0,1,0,0xffffff],[0,2,0,0xffffff],[0,2,1,0xd946ef],
-        [-1,2,0,0xf3e8ff],[1,2,0,0xf3e8ff],[0,3,0,0xffffff],[-1,4,0,0xc084fc],[1,4,0,0xc084fc],
-        [0,4,-1,0xc084fc],[0,5,-2,0xa855f7],[0,6,-2,0x9333ea],[0,6,-1,0x7e22ce],[0,5,0,0xa855f7]
-      ],
-
-      // 20 Regular Pokémon Lines (Base _0, Stage 1 _1, Stage 2 _2, Mega _3)
-      bulbasaur_0: [[-1,0,-1,0x2dd4bf],[1,0,-1,0x2dd4bf],[-1,0,1,0x2dd4bf],[1,0,1,0x2dd4bf],[-1,1,0,0x14b8a6],[0,1,0,0x2dd4bf],[1,1,0,0x14b8a6],[0,1,1,0x5eead4],[0,2,-1,0x22c55e],[-1,2,-1,0x16a34a],[1,2,-1,0x16a34a],[0,3,-1,0x4ade80]],
-      bulbasaur_1: [[-1,0,-1,0x0d9488],[1,0,-1,0x0d9488],[-1,0,1,0x0d9488],[1,0,1,0x0d9488],[-1,1,0,0x14b8a6],[0,1,0,0x14b8a6],[1,1,0,0x14b8a6],[0,1,1,0x2dd4bf],[-1,2,0,0x16a34a],[0,2,0,0x22c55e],[1,2,0,0x16a34a],[0,2,-1,0x15803d],[0,3,-1,0xec4899],[-1,3,-1,0xf472b6],[1,3,-1,0xf472b6]],
-      bulbasaur_2: [[-2,0,-1,0x0f766e],[2,0,-1,0x0f766e],[-2,0,1,0x0f766e],[2,0,1,0x0f766e],[-1,1,0,0x0d9488],[0,1,0,0x14b8a6],[1,1,0,0x0d9488],[0,1,1,0x2dd4bf],[0,2,1,0x0d9488],[-2,2,-1,0x16a34a],[2,2,-1,0x16a34a],[-1,2,0,0x15803d],[1,2,0,0x15803d],[0,2,-1,0x16a34a],[0,3,-1,0x78350f],[0,4,-1,0xfacc15],[-1,4,-1,0xec4899],[1,4,-1,0xec4899],[0,4,0,0xf472b6],[0,4,-2,0xf472b6]],
-      bulbasaur_3: [[-2,0,-1,0x115e59],[2,0,-1,0x115e59],[-2,0,1,0x115e59],[2,0,1,0x115e59],[-1,1,0,0x0d9488],[0,1,0,0x0d9488],[1,1,0,0x0d9488],[0,1,1,0x2dd4bf],[0,2,1,0x14b8a6],[-2,2,-1,0x15803d],[2,2,-1,0x15803d],[-1,2,-1,0x22c55e],[1,2,-1,0x22c55e],[0,2,-1,0x16a34a],[0,3,-1,0x92400e],[0,4,-1,0xfacc15],[0,5,-1,0xfef08a],[-1,4,-1,0xf43f5e],[1,4,-1,0xf43f5e],[0,4,0,0xec4899],[0,4,-2,0xec4899],[-2,5,-1,0x4ade80],[2,5,-1,0x4ade80]],
-
-      charmander_0: [[-1,0,0,0xf97316],[1,0,0,0xf97316],[0,1,0,0xf97316],[0,1,1,0xfef08a],[0,2,0,0xf97316],[0,2,1,0xfb923c],[0,1,-1,0xea580c],[0,2,-2,0xfacc15]],
-      charmander_1: [[-1,0,0,0xdc2626],[1,0,0,0xdc2626],[0,1,0,0xef4444],[0,1,1,0xfef08a],[0,2,0,0xdc2626],[0,3,0,0xef4444],[0,3,1,0xdc2626],[0,4,0,0xb91c1c],[0,1,-1,0xdc2626],[0,2,-2,0xf97316],[0,3,-2,0xfacc15]],
-      charmander_2: [[-1,0,0,0xea580c],[1,0,0,0xea580c],[0,1,0,0xf97316],[0,1,1,0xfef08a],[0,2,0,0xf97316],[0,3,0,0xea580c],[0,4,0,0xf97316],[0,4,1,0xfb923c],[-1,2,0,0xea580c],[1,2,0,0xea580c],[-2,3,-1,0x0ea5e9],[-3,4,-1,0x0284c7],[2,3,-1,0x0ea5e9],[3,4,-1,0x0284c7],[0,1,-1,0xea580c],[0,2,-2,0xf97316],[0,3,-2,0xfacc15]],
-      charmander_3: [[-1,0,0,0x0f172a],[1,0,0,0x0f172a],[0,1,0,0x1e293b],[0,1,1,0x38bdf8],[0,2,0,0x0f172a],[0,3,0,0x1e293b],[0,4,0,0x0f172a],[0,4,1,0x38bdf8],[-1,4,0,0x0284c7],[1,4,0,0x0284c7],[-2,3,-1,0x0284c7],[-3,4,-1,0x38bdf8],[2,3,-1,0x0284c7],[3,4,-1,0x38bdf8],[0,1,-1,0x0f172a],[0,2,-2,0x0ea5e9],[0,3,-2,0x7dd3fc]],
-
-      squirtle_0: [[-1,0,0,0x38bdf8],[1,0,0,0x38bdf8],[0,1,0,0x38bdf8],[0,1,-1,0x92400e],[0,2,0,0x7dd3fc],[0,1,1,0xfef08a],[0,0,-1,0x0284c7]],
-      squirtle_1: [[-1,0,0,0x2563eb],[1,0,0,0x2563eb],[0,1,0,0x3b82f6],[0,1,-1,0x78350f],[0,2,-1,0x92400e],[0,2,0,0x60a5fa],[-1,2,0,0xf8fafc],[1,2,0,0xf8fafc],[0,1,1,0xfef08a],[0,1,-2,0x93c5fd],[0,2,-2,0xe0f2fe]],
-      squirtle_2: [[-1,0,0,0x1d4ed8],[1,0,0,0x1d4ed8],[-1,1,0,0x2563eb],[0,1,0,0x2563eb],[1,1,0,0x2563eb],[-1,1,-1,0x78350f],[0,1,-1,0x78350f],[1,1,-1,0x78350f],[0,2,-1,0x92400e],[0,2,0,0x3b82f6],[0,2,1,0xfef08a],[0,3,0,0x2563eb],[-1,3,-1,0xcbd5e1],[1,3,-1,0xcbd5e1]],
-      squirtle_3: [[-1,0,0,0x1e3a8a],[1,0,0,0x1e3a8a],[-1,1,0,0x1d4ed8],[0,1,0,0x2563eb],[1,1,0,0x1d4ed8],[-1,1,-1,0x451a03],[0,1,-1,0x78350f],[1,1,-1,0x451a03],[0,2,-1,0x92400e],[0,2,0,0x3b82f6],[0,2,1,0xfef08a],[0,3,0,0x1d4ed8],[0,4,-1,0xe2e8f0],[0,4,0,0x38bdf8],[0,4,1,0x7dd3fc],[-2,2,0,0x94a3b8],[2,2,0,0x94a3b8]],
-
-      pidgey_0: [[0,0,0,0xa16207],[0,1,0,0xfef08a],[0,1,-1,0x78350f],[0,2,0,0x92400e],[0,2,1,0xfacc15]],
-      pidgey_1: [[0,1,0,0x92400e],[0,2,0,0xfef08a],[-1,2,0,0x78350f],[1,2,0,0x78350f],[0,3,0,0xef4444],[0,3,1,0xfacc15]],
-      pidgey_2: [[0,1,0,0x92400e],[0,2,0,0xfef08a],[-1,2,0,0x78350f],[-2,3,0,0x92400e],[1,2,0,0x78350f],[2,3,0,0x92400e],[0,3,0,0xef4444],[0,4,0,0xfacc15],[0,3,1,0xfacc15]],
-      pidgey_3: [[0,1,0,0x78350f],[0,2,0,0xf8fafc],[-1,2,0,0x38bdf8],[-2,3,0,0x0284c7],[1,2,0,0x38bdf8],[2,3,0,0x0284c7],[0,3,0,0xef4444],[0,4,0,0x38bdf8],[0,5,0,0xfacc15]],
-
-      weedle_0: [[0,0,-1,0xd97706],[0,0,0,0xf59e0b],[0,1,0,0xfbbf24],[0,1,1,0xef4444]],
-      weedle_1: [[0,0,0,0xeab308],[0,1,0,0xfacc15],[0,2,0,0xfef08a],[0,1,1,0x78350f]],
-      weedle_2: [[0,1,0,0xfacc15],[0,2,0,0x1e293b],[0,3,0,0xfacc15],[-1,2,0,0xf8fafc],[1,2,0,0xf8fafc],[-1,3,-1,0xe0f2fe],[1,3,-1,0xe0f2fe]],
-      weedle_3: [[0,1,0,0x1e293b],[0,2,0,0xfacc15],[0,3,0,0xef4444],[-2,2,0,0xf8fafc],[-3,2,1,0xe2e8f0],[2,2,0,0xf8fafc],[3,2,1,0xe2e8f0],[-1,3,-1,0x7dd3fc],[1,3,-1,0x7dd3fc],[0,0,-1,0xfacc15]],
-
-      abra_0: [[0,0,0,0xfacc15],[0,1,0,0xfef08a],[0,2,0,0xfacc15],[0,1,-1,0x92400e]],
-      abra_1: [[-1,0,0,0xfacc15],[1,0,0,0xfacc15],[0,1,0,0xf59e0b],[0,2,0,0xfacc15],[0,2,1,0xcbd5e1],[0,3,0,0xfef08a]],
-      abra_2: [[-1,0,0,0xf59e0b],[1,0,0,0xf59e0b],[0,1,0,0xfacc15],[0,2,0,0x78350f],[-1,2,1,0xcbd5e1],[1,2,1,0xcbd5e1],[0,3,0,0xfacc15]],
-      abra_3: [[0,1,0,0xfacc15],[0,2,0,0xf8fafc],[0,3,0,0xfacc15],[0,4,0,0xef4444],[-2,3,0,0xcbd5e1],[2,3,0,0xcbd5e1],[-1,4,0,0xe2e8f0],[1,4,0,0xe2e8f0]],
-
-      gastly_0: [[0,1,0,0x581c87],[0,2,0,0x1e1b4b],[-1,2,0,0x6b21a8],[1,2,0,0x6b21a8],[0,3,0,0x7e22ce],[0,2,1,0xf8fafc],[0,1,-1,0x9333ea]],
-      gastly_1: [[0,1,0,0x581c87],[-1,2,0,0x6b21a8],[0,2,0,0x4c1d95],[1,2,0,0x6b21a8],[-2,1,1,0x7e22ce],[2,1,1,0x7e22ce],[0,3,0,0x581c87],[0,2,1,0xef4444],[-1,3,0,0x9333ea],[1,3,0,0x9333ea]],
-      gastly_2: [[-1,0,0,0x581c87],[1,0,0,0x581c87],[-1,1,0,0x6b21a8],[0,1,0,0x6b21a8],[1,1,0,0x6b21a8],[-1,2,0,0x581c87],[0,2,0,0x581c87],[1,2,0,0x581c87],[0,2,1,0xf8fafc],[-1,3,0,0x7e22ce],[1,3,0,0x7e22ce],[0,3,0,0xef4444]],
-      gastly_3: [[-2,0,0,0x4c1d95],[2,0,0,0x4c1d95],[-1,1,0,0x6b21a8],[0,1,0,0x7e22ce],[1,1,0,0x6b21a8],[-2,2,0,0xec4899],[2,2,0,0xec4899],[-1,2,0,0x4c1d95],[0,2,0,0x581c87],[1,2,0,0x4c1d95],[0,2,1,0xfacc15],[0,3,1,0xfacc15],[-1,3,0,0x581c87],[1,3,0,0x581c87],[0,4,0,0x4c1d95]],
-
-      pichu_0: [[0,0,0,0xfef08a],[0,1,0,0xfacc15],[-1,2,0,0x1e293b],[1,2,0,0x1e293b],[0,1,1,0xf472b6],[0,0,-1,0x1e293b]],
-      pichu_1: [[-1,0,0,0xfacc15],[1,0,0,0xfacc15],[0,1,0,0xfacc15],[0,2,0,0xfacc15],[-1,3,0,0xfacc15],[1,3,0,0xfacc15],[-1,4,0,0x1e293b],[1,4,0,0x1e293b],[0,2,1,0xef4444],[0,1,-1,0xf59e0b],[0,2,-2,0xfacc15]],
-      pichu_2: [[-1,0,0,0xea580c],[1,0,0,0xea580c],[0,1,0,0xf97316],[0,1,1,0xfef08a],[0,2,0,0xea580c],[0,3,0,0xf97316],[-1,3,0,0x78350f],[1,3,0,0x78350f],[0,1,-1,0x78350f],[0,2,-2,0xfacc15],[0,3,-2,0xfef08a]],
-      pichu_3: [[-1,0,0,0xf59e0b],[1,0,0,0xf59e0b],[0,1,0,0xfacc15],[0,1,1,0xffffff],[0,2,0,0xf59e0b],[0,3,0,0xfacc15],[-1,4,0,0xfef08a],[1,4,0,0xfef08a],[-2,2,0,0x38bdf8],[2,2,0,0x38bdf8],[0,1,-1,0xfacc15],[0,2,-2,0x38bdf8],[0,3,-2,0xfef08a]],
-
-      mareep_0: [[0,0,0,0x1e293b],[0,1,0,0xfef08a],[-1,1,0,0xfef08a],[1,1,0,0xfef08a],[0,1,-1,0xf59e0b]],
-      mareep_1: [[-1,0,0,0xf472b6],[1,0,0,0xf472b6],[0,1,0,0xf8fafc],[0,2,0,0xf472b6],[0,1,-1,0x38bdf8]],
-      mareep_2: [[-1,0,0,0xfacc15],[1,0,0,0xfacc15],[0,1,0,0xfacc15],[0,2,0,0xfef08a],[0,3,0,0xfacc15],[0,3,1,0xef4444],[0,1,-1,0x1e293b],[0,1,-2,0xef4444]],
-      mareep_3: [[-1,0,0,0xfacc15],[1,0,0,0xfacc15],[0,1,0,0xfacc15],[0,2,0,0xf8fafc],[-1,2,-1,0xf8fafc],[1,2,-1,0xf8fafc],[0,3,0,0xf8fafc],[0,3,1,0xef4444],[0,2,-2,0xf8fafc],[0,1,-2,0xef4444]],
-
-      larvitar_0: [[0,0,0,0x4ade80],[0,1,0,0x86efac],[0,1,1,0xef4444],[0,2,0,0x4ade80]],
-      larvitar_1: [[0,0,0,0x64748b],[0,1,0,0x94a3b8],[0,2,0,0x64748b],[0,1,1,0x1e293b]],
-      larvitar_2: [[-1,0,0,0x16a34a],[1,0,0,0x16a34a],[-1,1,0,0x15803d],[0,1,0,0x38bdf8],[1,1,0,0x15803d],[0,2,0,0x16a34a],[0,3,0,0x22c55e],[0,2,-1,0x15803d],[0,1,-2,0x16a34a]],
-      larvitar_3: [[-1,0,0,0x14532d],[1,0,0,0x14532d],[-1,1,0,0x15803d],[0,1,0,0xef4444],[1,1,0,0x15803d],[-2,2,0,0x16a34a],[2,2,0,0x16a34a],[0,2,0,0x14532d],[0,3,0,0x22c55e],[-1,3,-1,0x15803d],[1,3,-1,0x15803d],[0,2,-1,0xef4444],[0,1,-2,0x14532d]],
-
-      treecko_0: [[0,0,0,0x22c55e],[0,1,0,0x4ade80],[0,1,1,0xef4444],[0,2,0,0x22c55e],[0,1,-1,0x15803d]],
-      treecko_1: [[-1,0,0,0x16a34a],[1,0,0,0x16a34a],[0,1,0,0x22c55e],[0,1,1,0xef4444],[0,2,0,0x16a34a],[0,3,0,0x22c55e],[0,4,-1,0x15803d]],
-      treecko_2: [[-1,0,0,0x15803d],[1,0,0,0x15803d],[0,1,0,0x16a34a],[0,1,1,0xef4444],[0,2,0,0x22c55e],[0,3,0,0x16a34a],[-1,2,0,0x15803d],[1,2,0,0x15803d],[0,2,-1,0xfacc15],[0,1,-2,0x15803d],[0,2,-2,0x22c55e]],
-      treecko_3: [[-1,0,0,0x14532d],[1,0,0,0x14532d],[0,1,0,0x16a34a],[0,1,1,0xef4444],[0,2,0,0x22c55e],[0,3,0,0x16a34a],[-2,2,0,0x16a34a],[2,2,0,0x16a34a],[0,2,-1,0xfacc15],[0,3,-2,0x15803d],[0,2,-3,0x22c55e],[0,1,-2,0xef4444]],
-
-      torchic_0: [[0,0,0,0xf97316],[0,1,0,0xfb923c],[0,2,0,0xf97316],[0,2,1,0xfef08a]],
-      torchic_1: [[-1,0,0,0xfacc15],[1,0,0,0xfacc15],[0,1,0,0xf97316],[0,2,0,0xef4444],[0,3,0,0xfacc15],[0,3,1,0xfef08a]],
-      torchic_2: [[-1,0,0,0xef4444],[1,0,0,0xef4444],[0,1,0,0xdc2626],[0,2,0,0xf8fafc],[-1,2,0,0xfacc15],[1,2,0,0xfacc15],[0,3,0,0xf8fafc],[0,4,0,0xfacc15]],
-      torchic_3: [[-1,0,0,0x991b1b],[1,0,0,0x991b1b],[0,1,0,0xdc2626],[0,2,0,0x1e293b],[-1,2,0,0xf97316],[-2,3,0,0xfacc15],[1,2,0,0xf97316],[2,3,0,0xfacc15],[0,3,0,0xf8fafc],[0,4,0,0xef4444],[0,4,-1,0xfacc15]],
-
-      mudkip_0: [[-1,0,0,0x38bdf8],[1,0,0,0x38bdf8],[0,1,0,0x0ea5e9],[0,1,1,0xf97316],[0,2,0,0x0284c7]],
-      mudkip_1: [[-1,0,0,0x0284c7],[1,0,0,0x0284c7],[0,1,0,0x38bdf8],[0,1,1,0xf97316],[0,2,0,0x0284c7],[0,3,0,0x0369a1]],
-      mudkip_2: [[-1,0,0,0x0369a1],[1,0,0,0x0369a1],[-1,1,0,0x0284c7],[0,1,0,0x38bdf8],[1,1,0,0x0284c7],[0,2,0,0x0284c7],[0,2,1,0xf97316],[0,3,0,0x0369a1],[0,2,-1,0xf97316]],
-      mudkip_3: [[-2,0,0,0x0c4a6e],[2,0,0,0x0c4a6e],[-2,1,0,0x0284c7],[-1,1,0,0x0369a1],[0,1,0,0x38bdf8],[1,1,0,0x0369a1],[2,1,0,0x0284c7],[-2,2,0,0xf97316],[2,2,0,0xf97316],[0,2,0,0x0284c7],[0,2,1,0xf97316],[0,3,0,0x0369a1]],
-
-      ralts_0: [[0,0,0,0xf8fafc],[0,1,0,0xf8fafc],[0,2,0,0x22c55e],[0,2,1,0xef4444]],
-      ralts_1: [[0,0,0,0xf8fafc],[0,1,0,0x22c55e],[0,2,0,0xf8fafc],[-1,2,0,0x22c55e],[1,2,0,0x22c55e],[0,3,0,0xef4444]],
-      ralts_2: [[-1,0,0,0xf8fafc],[0,0,0,0xf8fafc],[1,0,0,0xf8fafc],[0,1,0,0xf8fafc],[0,2,0,0xf8fafc],[0,2,1,0xef4444],[0,3,0,0x22c55e],[0,3,1,0xf8fafc]],
-      ralts_3: [[-2,0,0,0xffffff],[-1,0,0,0xf8fafc],[0,0,0,0xffffff],[1,0,0,0xf8fafc],[2,0,0,0xffffff],[-1,1,0,0xf8fafc],[0,1,0,0xffffff],[1,1,0,0xf8fafc],[0,2,0,0xffffff],[0,2,1,0xec4899],[0,3,0,0x22c55e],[0,3,1,0xf8fafc]],
-
-      aron_0: [[0,0,0,0x475569],[0,1,0,0xcbd5e1],[0,1,1,0x38bdf8]],
-      aron_1: [[-1,0,0,0x334155],[1,0,0,0x334155],[0,1,0,0x94a3b8],[0,2,0,0xcbd5e1],[0,1,1,0x38bdf8]],
-      aron_2: [[-1,0,0,0x1e293b],[1,0,0,0x1e293b],[-1,1,0,0x334155],[0,1,0,0x94a3b8],[1,1,0,0x334155],[0,2,0,0xcbd5e1],[-1,2,0,0xe2e8f0],[1,2,0,0xe2e8f0],[0,3,0,0xe2e8f0]],
-      aron_3: [[-2,0,0,0x1e293b],[2,0,0,0x1e293b],[-1,1,0,0xcbd5e1],[0,1,0,0xe2e8f0],[1,1,0,0xcbd5e1],[-2,2,0,0xf8fafc],[2,2,0,0xf8fafc],[0,2,0,0xf8fafc],[0,3,0,0x94a3b8]],
-
-      bagon_0: [[0,0,0,0x38bdf8],[0,1,0,0x0284c7],[0,2,0,0x94a3b8],[0,2,1,0x38bdf8]],
-      bagon_1: [[-1,0,0,0x94a3b8],[1,0,0,0x94a3b8],[0,1,0,0xcbd5e1],[-1,1,0,0xe2e8f0],[1,1,0,0xe2e8f0],[0,2,0,0x94a3b8]],
-      bagon_2: [[-1,0,-1,0x0284c7],[1,0,-1,0x0284c7],[0,1,0,0x0ea5e9],[0,1,1,0xfef08a],[0,2,0,0x0284c7],[-1,2,0,0xef4444],[-2,3,0,0xdc2626],[-3,3,0,0xef4444],[1,2,0,0xef4444],[2,3,0,0xdc2626],[3,3,0,0xef4444]],
-      bagon_3: [[0,1,0,0x0284c7],[0,1,1,0xf8fafc],[0,2,0,0x0ea5e9],[-1,2,0,0xdc2626],[-2,2,0,0xef4444],[-3,2,1,0xf87171],[1,2,0,0xdc2626],[2,2,0,0xef4444],[3,2,1,0xf87171]],
-
-      beldum_0: [[0,1,0,0x38bdf8],[0,1,1,0xef4444],[0,2,-1,0x94a3b8]],
-      beldum_1: [[-1,1,0,0x0284c7],[0,1,0,0x38bdf8],[1,1,0,0x0284c7],[0,2,0,0xcbd5e1],[0,1,1,0xef4444]],
-      beldum_2: [[-2,0,-1,0x0284c7],[2,0,-1,0x0284c7],[-2,0,1,0x0284c7],[2,0,1,0x0284c7],[-1,1,0,0x38bdf8],[0,1,0,0x38bdf8],[1,1,0,0x38bdf8],[0,1,1,0xcbd5e1],[0,2,1,0xef4444]],
-      beldum_3: [[-2,0,0,0x0284c7],[2,0,0,0x0284c7],[-1,1,0,0x0ea5e9],[0,1,0,0x38bdf8],[1,1,0,0x0ea5e9],[0,1,1,0xfacc15],[0,2,1,0xef4444],[-1,2,0,0xe2e8f0],[1,2,0,0xe2e8f0],[0,3,0,0xfacc15]],
-
-      gible_0: [[0,0,0,0x2563eb],[0,1,0,0x3b82f6],[0,1,1,0xef4444],[0,2,0,0x2563eb],[-1,2,0,0x1d4ed8],[1,2,0,0x1d4ed8]],
-      gible_1: [[-1,0,0,0x1d4ed8],[1,0,0,0x1d4ed8],[0,1,0,0x2563eb],[0,1,1,0xef4444],[0,2,0,0x1d4ed8],[0,3,0,0x2563eb],[-1,2,0,0x3b82f6],[1,2,0,0x3b82f6],[0,2,-1,0x1d4ed8]],
-      gible_2: [[-1,0,0,0x1e3a8a],[1,0,0,0x1e3a8a],[0,1,0,0x1d4ed8],[0,1,1,0xef4444],[0,2,1,0xfacc15],[0,2,0,0x1e3a8a],[0,3,0,0x1d4ed8],[-1,3,0,0x1e3a8a],[1,3,0,0x1e3a8a],[-2,2,0,0x2563eb],[2,2,0,0x2563eb],[0,2,-1,0x1e3a8a],[0,1,-2,0x1d4ed8]],
-      gible_3: [[-1,0,0,0x0f172a],[1,0,0,0x0f172a],[0,1,0,0x1e3a8a],[0,1,1,0xef4444],[0,2,1,0xfacc15],[0,2,0,0x1e3a8a],[0,3,0,0x1d4ed8],[-1,3,0,0xef4444],[1,3,0,0xef4444],[-2,2,0,0xef4444],[-3,3,0,0xfacc15],[2,2,0,0xef4444],[3,3,0,0xfacc15],[0,2,-1,0x1e3a8a],[0,1,-2,0xef4444]],
-
-      riolu_0: [[0,0,0,0x1e293b],[0,1,0,0x2563eb],[0,2,0,0x3b82f6],[-1,2,0,0x1e293b],[1,2,0,0x1e293b]],
-      riolu_1: [[-1,0,0,0x1e293b],[1,0,0,0x1e293b],[0,1,0,0x2563eb],[0,2,0,0xfef08a],[0,3,0,0x2563eb],[-1,3,0,0x1e293b],[1,3,0,0x1e293b]],
-      riolu_2: [[-1,0,0,0x1e3a8a],[1,0,0,0x1e3a8a],[0,1,0,0x2563eb],[0,2,0,0xfef08a],[0,2,1,0xf8fafc],[0,3,0,0x2563eb],[-1,4,0,0x1e293b],[1,4,0,0x1e293b],[0,1,-1,0x2563eb]],
-      riolu_3: [[-1,0,0,0x1e3a8a],[1,0,0,0x1e3a8a],[0,1,0,0x1d4ed8],[0,2,0,0xfef08a],[0,2,1,0xef4444],[-2,2,0,0xef4444],[2,2,0,0xef4444],[0,3,0,0x2563eb],[-1,4,0,0xef4444],[1,4,0,0xef4444],[0,1,-1,0xef4444]],
-
-      dratini_0: [[0,0,0,0x38bdf8],[0,1,0,0x60a5fa],[0,1,1,0xf8fafc],[0,2,0,0x38bdf8],[-1,2,0,0xf8fafc],[1,2,0,0xf8fafc]],
-      dratini_1: [[0,0,-1,0x2563eb],[0,0,0,0x3b82f6],[0,1,0,0x60a5fa],[0,2,0,0x3b82f6],[0,3,0,0x60a5fa],[0,3,1,0x0284c7],[-1,3,0,0xf8fafc],[1,3,0,0xf8fafc]],
-      dratini_2: [[-1,0,0,0xf97316],[1,0,0,0xf97316],[0,1,0,0xfb923c],[0,1,1,0xfef08a],[0,2,0,0xf97316],[0,3,0,0xfb923c],[0,4,0,0xfacc15],[-1,2,-1,0x14b8a6],[-2,3,-1,0x0d9488],[1,2,-1,0x14b8a6],[2,3,-1,0x0d9488],[0,1,-1,0xf97316],[0,1,-2,0xea580c]],
-      dratini_3: [[-1,0,0,0xea580c],[1,0,0,0xea580c],[0,1,0,0xf97316],[0,1,1,0xfef08a],[0,2,0,0xfb923c],[0,3,0,0xf97316],[0,4,0,0xfacc15],[0,5,0,0x38bdf8],[-2,3,-1,0x38bdf8],[-3,4,-1,0x7dd3fc],[2,3,-1,0x38bdf8],[3,4,-1,0x7dd3fc],[0,1,-1,0xf97316],[0,2,-2,0x38bdf8]]
-    };
-
-    // =========================================================
-    // 3. CONSTANTS & THEMES (All Prices in Gold G)
-    // =========================================================
-    const INITIAL_GOLD = 2500;
-    const START_BONUS = 300;
-    const ISLAND_FINE = 200;
-
-    const THEMES = {
-      pokemon: {
-        id: 'pokemon',
-        name: '⚡ 포켓몬 메가진화',
-        bgColor: 0x0f172a,
-        boardBg: 0x1e293b,
-        centerBg: 0x172554,
-        playerColors: [0x3b82f6, 0xf43f5e],
-        tierNames: ['기초', '1단 진화', '최종 진화', '메가진화'],
-        legendLabel: '전설',
-        tiles: [
-          { idx: 0, type: 'start', name: '태초마을', icon: '🏡', color: '#22c55e', cornerModel: 'pallet' },
-          { idx: 1, type: 'prop', group: 'g1', name: '이상해씨', stages: ['이상해씨','이상해풀','이상해꽃','메가이상해꽃'], model: 'bulbasaur', color: '#10b981', auraColor: 0x4ade80, price: 120 },
-          { idx: 2, type: 'prop', group: 'g1', name: '파이리', stages: ['파이리','리자드','리자몽','메가리자몽X'], model: 'charmander', color: '#10b981', auraColor: 0x38bdf8, price: 140 },
-          { idx: 3, type: 'prop', group: 'g1', name: '꼬부기', stages: ['꼬부기','어니부기','거북왕','메가거북왕'], model: 'squirtle', color: '#10b981', auraColor: 0x60a5fa, price: 160 },
-          { idx: 4, type: 'chance', name: '오박사 연구소', icon: '🔬', color: '#f59e0b', cornerModel: 'oaklab' },
-          { idx: 5, type: 'prop', group: 'g2', name: '구구', stages: ['구구','피죤','피죤투','메가피죤투'], model: 'pidgey', color: '#f97316', auraColor: 0x38bdf8, price: 170 },
-          { idx: 6, type: 'prop', group: 'g2', name: '뿔충이', stages: ['뿔충이','딱충이','독침붕','메가독침붕'], model: 'weedle', color: '#f97316', auraColor: 0xfacc15, price: 180 },
-          { idx: 7, type: 'legend', name: '그란돈', awakeName: '원시그란돈', model: 'groudon', megaModel: 'groudon_primal', color: '#dc2626', auraColor: 0xfacc15, price: 320 },
-          { idx: 8, type: 'island', name: '잠만보 막기', icon: '😴', color: '#0f766e', cornerModel: 'snorlax' },
-          { idx: 9, type: 'prop', group: 'g3', name: '케이시', stages: ['케이시','윤겔라','후딘','메가후딘'], model: 'abra', color: '#eab308', auraColor: 0xe2e8f0, price: 200 },
-          { idx: 10, type: 'prop', group: 'g3', name: '고오스', stages: ['고오스','고우스트','팬텀','메가팬텀'], model: 'gastly', color: '#eab308', auraColor: 0xec4899, price: 210 },
-          { idx: 11, type: 'prop', group: 'g3', name: '피츄', stages: ['피츄','피카츄','라이츄','각성라이츄'], model: 'pichu', color: '#eab308', auraColor: 0x38bdf8, price: 220 },
-          { idx: 12, type: 'chance', name: '오박사 연구소', icon: '🔬', color: '#f59e0b', cornerModel: 'oaklab' },
-          { idx: 13, type: 'prop', group: 'g4', name: '메리프', stages: ['메리프','보송송','전룡','메가전룡'], model: 'mareep', color: '#22c55e', auraColor: 0xf8fafc, price: 230 },
-          { idx: 14, type: 'prop', group: 'g4', name: '애버라스', stages: ['애버라스','데기라스','마기라스','메가마기라스'], model: 'larvitar', color: '#22c55e', auraColor: 0xef4444, price: 250 },
-          { idx: 15, type: 'legend', name: '가이오가', awakeName: '원시가이오가', model: 'kyogre', megaModel: 'kyogre_primal', color: '#2563eb', auraColor: 0x38bdf8, price: 340 },
-          { idx: 16, type: 'rest', name: '포켓몬센터', icon: '🏥', color: '#ef4444', cornerModel: 'pokecenter' },
-          { idx: 17, type: 'prop', group: 'g5', name: '나무지기', stages: ['나무지기','나무돌이','나무킹','메가나무킹'], model: 'treecko', color: '#0ea5e9', auraColor: 0x4ade80, price: 260 },
-          { idx: 18, type: 'prop', group: 'g5', name: '아차모', stages: ['아차모','영치코','번치코','메가번치코'], model: 'torchic', color: '#0ea5e9', auraColor: 0xf97316, price: 270 },
-          { idx: 19, type: 'prop', group: 'g5', name: '물짱이', stages: ['물짱이','늪짱이','대짱이','메가대짱이'], model: 'mudkip', color: '#0ea5e9', auraColor: 0xf97316, price: 280 },
-          { idx: 20, type: 'chance', name: '오박사 연구소', icon: '🔬', color: '#f59e0b', cornerModel: 'oaklab' },
-          { idx: 21, type: 'prop', group: 'g6', name: '랄토스', stages: ['랄토스','킬리아','가디안','메가가디안'], model: 'ralts', color: '#ec4899', auraColor: 0xffffff, price: 290 },
-          { idx: 22, type: 'prop', group: 'g6', name: '가보리', stages: ['가보리','갱도라','보스로라','메가보스로라'], model: 'aron', color: '#ec4899', auraColor: 0xe2e8f0, price: 300 },
-          { idx: 23, type: 'legend', name: '레쿠쟈', awakeName: '메가레쿠쟈', model: 'rayquaza', megaModel: 'rayquaza_mega', color: '#10b981', auraColor: 0xfacc15, price: 380 },
-          { idx: 24, type: 'fly', name: '공중날기', icon: '🕊️', color: '#0284c7', cornerModel: 'fly' },
-          { idx: 25, type: 'prop', group: 'g7', name: '아공이', stages: ['아공이','쉘곤','보만다','메가보만다'], model: 'bagon', color: '#6366f1', auraColor: 0xef4444, price: 320 },
-          { idx: 26, type: 'prop', group: 'g7', name: '메탕', stages: ['메탕','메탕구','메타그로스','메가메타그로스'], model: 'beldum', color: '#6366f1', auraColor: 0xfacc15, price: 340 },
-          { idx: 27, type: 'prop', group: 'g7', name: '딥상어동', stages: ['딥상어동','한바이트','한카리아스','메가한카리아스'], model: 'gible', color: '#6366f1', auraColor: 0xef4444, price: 350 },
-          { idx: 28, type: 'chance', name: '오박사 연구소', icon: '🔬', color: '#f59e0b', cornerModel: 'oaklab' },
-          { idx: 29, type: 'prop', group: 'g8', name: '리오르', stages: ['리오르','루카리오','파동루카리오','메가루카리오'], model: 'riolu', color: '#a855f7', auraColor: 0xef4444, price: 370 },
-          { idx: 30, type: 'prop', group: 'g8', name: '미뇽', stages: ['미뇽','신뇽','망나뇽','각성망나뇽'], model: 'dratini', color: '#a855f7', auraColor: 0x38bdf8, price: 390 },
-          { idx: 31, type: 'legend', name: '뮤츠', awakeName: '메가뮤츠', model: 'mewtwo', megaModel: 'mewtwo_mega', color: '#9333ea', auraColor: 0xd946ef, price: 420 }
-        ],
-        chanceCards: [
-          { title: '오박사의 연구 지원금', desc: '포켓몬 도감 작성 보상으로 250G를 받았습니다!', type: 'money', amount: 250 },
-          { title: '로켓단 난입!', desc: '로켓단에게 연구비 150G를 빼앗겼습니다.', type: 'money', amount: -150 },
-          { title: '포켓몬센터 회복', desc: '무료로 포켓몬센터로 이동해 휴식을 취합니다.', type: 'move', target: 16 },
-          { title: '태초마을 방문', desc: '태초마을로 이동해 출발 보너스 300G를 받습니다!', type: 'move', target: 0, salary: true },
-          { title: '잠만보가 길을 막음!', desc: '잠만보 막기 칸으로 이동합니다.', type: 'move', target: 8 },
-          { title: '공중날기 비전머신 획득', desc: '공중날기 칸으로 이동합니다! 다음 턴에 원하는 곳으로 날아갈 수 있습니다.', type: 'move', target: 24 },
-          { title: '희귀 사탕 발견', desc: '판매 수익 200G를 획득했습니다!', type: 'money', amount: 200 },
-          { title: '하이퍼볼 대량 구매', desc: '장비 구매 비용 120G를 지불했습니다.', type: 'money', amount: -120 }
-        ]
-      },
-      world: {
-        id: 'world',
-        name: '🌍 세계 도시 여행',
-        bgColor: 0x0c4a6e,
-        boardBg: 0xe2e8f0,
-        centerBg: 0x0369a1,
-        playerColors: [0x2563eb, 0xe11d48],
-        tierNames: ['별장', '빌딩', '호텔', '랜드마크'],
-        legendLabel: '관광지',
-        tiles: [
-          { idx: 0, type: 'start', name: '출발지', icon: '🚩', color: '#16a34a' },
-          { idx: 1, type: 'prop', group: 'g1', name: '방콕', flag: '🇹🇭', color: '#10b981', price: 120 },
-          { idx: 2, type: 'prop', group: 'g1', name: '하노이', flag: '🇻🇳', color: '#10b981', price: 140 },
-          { idx: 3, type: 'prop', group: 'g1', name: '싱가포르', flag: '🇸🇬', color: '#10b981', price: 160 },
-          { idx: 4, type: 'chance', name: '황금열쇠', icon: '🔑', color: '#f59e0b', cornerModel: 'world_key' },
-          { idx: 5, type: 'prop', group: 'g2', name: '베이징', flag: '🇨🇳', color: '#f97316', price: 170 },
-          { idx: 6, type: 'prop', group: 'g2', name: '상하이', flag: '🇨🇳', color: '#f97316', price: 180 },
-          { idx: 7, type: 'legend', name: '제주도', awakeName: '제주 리조트', flag: '🇰🇷', model: 'world_island', megaModel: 'world_island_mega', color: '#dc2626', auraColor: 0xfacc15, price: 320 },
-          { idx: 8, type: 'island', name: '무인도', icon: '🏝️', color: '#0d9488', cornerModel: 'world_palm' },
-          { idx: 9, type: 'prop', group: 'g3', name: '도쿄', flag: '🇯🇵', color: '#eab308', price: 200 },
-          { idx: 10, type: 'prop', group: 'g3', name: '오사카', flag: '🇯🇵', color: '#eab308', price: 210 },
-          { idx: 11, type: 'prop', group: 'g3', name: '서울', flag: '🇰🇷', color: '#eab308', price: 230 },
-          { idx: 12, type: 'chance', name: '황금열쇠', icon: '🔑', color: '#f59e0b', cornerModel: 'world_key' },
-          { idx: 13, type: 'prop', group: 'g4', name: '시드니', flag: '🇦🇺', color: '#22c55e', price: 240 },
-          { idx: 14, type: 'prop', group: 'g4', name: '카이로', flag: '🇪🇬', color: '#22c55e', price: 250 },
-          { idx: 15, type: 'legend', name: '하와이', awakeName: '하와이 리조트', flag: '🇺🇸', model: 'world_island', megaModel: 'world_island_mega', color: '#2563eb', auraColor: 0x38bdf8, price: 340 },
-          { idx: 16, type: 'rest', name: '무료휴식', icon: '⛲', color: '#ef4444', cornerModel: 'world_fountain' },
-          { idx: 17, type: 'prop', group: 'g5', name: '아테네', flag: '🇬🇷', color: '#0ea5e9', price: 260 },
-          { idx: 18, type: 'prop', group: 'g5', name: '로마', flag: '🇮🇹', color: '#0ea5e9', price: 270 },
-          { idx: 19, type: 'prop', group: 'g5', name: '마드리드', flag: '🇪🇸', color: '#0ea5e9', price: 280 },
-          { idx: 20, type: 'chance', name: '황금열쇠', icon: '🔑', color: '#f59e0b', cornerModel: 'world_key' },
-          { idx: 21, type: 'prop', group: 'g6', name: '베를린', flag: '🇩🇪', color: '#ec4899', price: 290 },
-          { idx: 22, type: 'prop', group: 'g6', name: '파리', flag: '🇫🇷', color: '#ec4899', price: 310 },
-          { idx: 23, type: 'legend', name: '스위스', awakeName: '알프스 리조트', flag: '🇨🇭', model: 'world_island', megaModel: 'world_island_mega', color: '#10b981', auraColor: 0xfacc15, price: 380 },
-          { idx: 24, type: 'fly', name: '세계여행', icon: '✈️', color: '#0284c7', cornerModel: 'world_plane' },
-          { idx: 25, type: 'prop', group: 'g7', name: '런던', flag: '🇬🇧', color: '#6366f1', price: 320 },
-          { idx: 26, type: 'prop', group: 'g7', name: '토론토', flag: '🇨🇦', color: '#6366f1', price: 340 },
-          { idx: 27, type: 'prop', group: 'g7', name: 'LA', flag: '🇺🇸', color: '#6366f1', price: 350 },
-          { idx: 28, type: 'chance', name: '황금열쇠', icon: '🔑', color: '#f59e0b', cornerModel: 'world_key' },
-          { idx: 29, type: 'prop', group: 'g8', name: '뉴욕', flag: '🇺🇸', color: '#a855f7', price: 380 },
-          { idx: 30, type: 'prop', group: 'g8', name: '두바이', flag: '🇦🇪', color: '#a855f7', price: 400 },
-          { idx: 31, type: 'legend', name: '산토리니', awakeName: '산토리니 리조트', flag: '🇬🇷', model: 'world_island', megaModel: 'world_island_mega', color: '#9333ea', auraColor: 0xd946ef, price: 420 }
-        ],
-        chanceCards: [
-          { title: '노벨상 수상', desc: '상금 250G를 받았습니다!', type: 'money', amount: 250 },
-          { title: '과속 벌금', desc: '벌금 120G를 납부합니다.', type: 'money', amount: -120 },
-          { title: '무료휴식 이동', desc: '무료휴식 칸으로 이동합니다.', type: 'move', target: 16 },
-          { title: '출발지 귀환', desc: '출발지로 이동해 월급 300G를 받습니다!', type: 'move', target: 0, salary: true },
-          { title: '무인도 표류', desc: '무인도로 이동합니다.', type: 'move', target: 8 },
-          { title: '세계여행 티켓', desc: '세계여행 칸으로 이동합니다! 다음 턴에 원하는 도시로 이동할 수 있습니다.', type: 'move', target: 24 },
-          { title: '복권 당첨', desc: '당첨금 200G를 받았습니다!', type: 'money', amount: 200 },
-          { title: '보유세 납부', desc: '세금 150G를 지불합니다.', type: 'money', amount: -150 }
-        ]
-      }
-    };
-
-    // =========================================================
-    // 4. GAME STATE
-    // =========================================================
-    let selectedMode = 'ai';
-    let selectedThemeId = 'pokemon';
-    let activeTheme = THEMES.pokemon;
-    let gameActive = false;
-    let isBusy = false;
-    let isSelectingFlight = false;
-    let logCollapsed = false;
-
-    let players = [];
-    let currentTurn = 0;
-    let doublesStreak = 0;
-    let ownership = {}; // tileIdx -> { owner: 0|1, tier: 0..3 }
-
-    function getTheme() { return activeTheme; }
-    function formatGold(n) { return Math.round(n).toLocaleString('ko-KR') + 'G'; }
-
-    function addLog(msg, colorClass = 'text-slate-200') {
-      const list = document.getElementById('log-list');
-      const div = document.createElement('div');
-      div.className = colorClass;
-      div.textContent = msg;
-      list.prepend(div);
-      while (list.children.length > 40) list.removeChild(list.lastChild);
-    }
-
-    function toggleLog() {
-      logCollapsed = !logCollapsed;
-      document.getElementById('log-list').classList.toggle('hidden', logCollapsed);
-      document.getElementById('btn-toggle-log').textContent = logCollapsed ? '펼치기' : '접기';
-    }
-
-    // =========================================================
-    // 5. THREE.JS SCENE, CAMERA, LIGHTS & RAYCASTER
-    // =========================================================
-    const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f172a);
-    scene.fog = new THREE.FogExp2(0x0f172a, 0.011);
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+    camera.position.set(0, 18, 18);
 
-    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 200);
-    const DEFAULT_CAM_POS = new THREE.Vector3(0, 24, 24);
-    camera.position.copy(DEFAULT_CAM_POS);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(renderer.domElement);
+    document.body.appendChild(renderer.domElement);
 
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI / 2.25;
-    controls.minDistance = 12;
-    controls.maxDistance = 44;
-    controls.target.set(0, 0, 0);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(12, 24, 14);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
 
-    function resetCamera() {
-      camera.position.copy(DEFAULT_CAM_POS);
-      controls.target.set(0, 0, 0);
-      controls.update();
+    const tileMeshes = [];
+    const tileHitTargets = [];
+    const playerMeshes = [];
+
+    function tileCoords(i) {
+      // 9x9 외곽 32칸 좌표 매핑 (0: 출발/태초마을, 8: 잠만보, 16: 포켓몬센터, 24: 공중날기)
+      const side = Math.floor(i / 8);
+      const step = i % 8;
+      const span = 12;
+      const offset = -span / 2 + (step / 8) * span;
+      if (side === 0) return [offset, span / 2];
+      if (side === 1) return [span / 2, -offset];
+      if (side === 2) return [-offset, -span / 2];
+      return [-span / 2, offset];
     }
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight.position.set(16, 30, 16);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
-    const d = 18;
-    dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
-    dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
-    scene.add(dirLight);
-    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
-    fillLight.position.set(-15, 12, -15);
-    scene.add(fillLight);
+    function buildBoard() {
+      for (let i = 0; i < TILE_COUNT; i++) {
+        const [x, z] = tileCoords(i);
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        group.userData.tileIndex = i;
 
-    const boardGroup = new THREE.Group(); scene.add(boardGroup);
-    const dioramaGroup = new THREE.Group(); scene.add(dioramaGroup);
-    const buildingsGroup = new THREE.Group(); scene.add(buildingsGroup);
-    const pawnsGroup = new THREE.Group(); scene.add(pawnsGroup);
-    const diceGroup = new THREE.Group(); scene.add(diceGroup);
-    const highlightGroup = new THREE.Group(); scene.add(highlightGroup);
+        const base = new THREE.Mesh(
+          new THREE.BoxGeometry(1.35, 0.35, 1.35),
+          new THREE.MeshStandardMaterial({ color: FLIGHT_TILES.has(i) ? 0x2563eb : 0x334155 })
+        );
+        base.receiveShadow = true;
+        base.userData.tileIndex = i;
+        group.add(base);
+
+        // 외부 복셀 모델 부착 예시
+        let modelDef = null;
+        if (i === SNORLAX_TILE) modelDef = window.VOXEL_LANDMARKS?.snorlax_block;
+        if (FLIGHT_TILES.has(i)) modelDef = window.VOXEL_LANDMARKS?.fly_beacon;
+        if (i === 7) modelDef = window.VOXEL_LEGENDARIES?.groudon_base;
+
+        if (modelDef && window.VoxelBuilder) {
+          const vMesh = window.VoxelBuilder.buildHighResVoxelMesh(modelDef, { voxelSize: 0.14 });
+          vMesh.position.y = 0.2;
+          group.add(vMesh);
+        }
+
+        group.traverse(child => { child.userData.tileIndex = i; });
+        scene.add(group);
+        tileMeshes.push(group);
+        tileHitTargets.push(base);
+      }
+
+      state.players.forEach((p, idx) => {
+        const m = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.7, 16),
+          new THREE.MeshStandardMaterial({ color: idx === 0 ? 0xf97316 : 0x22c55e })
+        );
+        const [x, z] = tileCoords(p.pos);
+        m.position.set(x, 0.6, z);
+        scene.add(m);
+        playerMeshes.push(m);
+      });
+    }
+
+    function setFlightHighlight(active) {
+      document.getElementById('flight-banner').style.display = active ? 'block' : 'none';
+      tileMeshes.forEach((g, idx) => {
+        const base = g.children[0];
+        if (!base) return;
+        base.material.emissive.setHex(active && idx !== currentPlayer().pos ? 0x1d4ed8 : 0x000000);
+        base.material.emissiveIntensity = active ? 0.65 : 0;
+      });
+    }
+
+    function currentPlayer() {
+      return state.players[state.turn % state.players.length];
+    }
+
+    function syncUI() {
+      const p = currentPlayer();
+      const flightMode = state.phase === 'FLIGHT_SELECT';
+      document.getElementById('status-text').textContent =
+        `턴: ${p.name} | 골드: ${p.gold}G | 위치: #${p.pos} | 상태: ${state.phase}`;
+      document.getElementById('btn-roll').disabled = state.phase !== 'IDLE';
+      document.getElementById('btn-cancel-flight').style.display = flightMode ? 'inline-block' : 'none';
+      if (state.debug) document.getElementById('debug-hint').style.display = 'block';
+    }
+
+    function startPlayerTurn() {
+      const p = currentPlayer();
+      if (p.pendingFlight) {
+        state.phase = 'FLIGHT_SELECT';
+        setFlightHighlight(true);
+      } else {
+        state.phase = 'IDLE';
+        setFlightHighlight(false);
+      }
+      syncUI();
+    }
+
+    function finishTurn(grantExtraTurn = false) {
+      setFlightHighlight(false);
+      if (!grantExtraTurn) state.turn = (state.turn + 1) % state.players.length;
+      startPlayerTurn();
+    }
+
+    function resolveArrival(p, targetIdx) {
+      const passedStart = targetIdx < p.pos && targetIdx !== 0;
+      p.pos = targetIdx;
+      const [x, z] = tileCoords(targetIdx);
+      playerMeshes[p.id].position.set(x, 0.6, z);
+
+      if (passedStart) p.gold += START_BONUS_G;
+
+      if (FLIGHT_TILES.has(targetIdx)) {
+        // 즉시 이동하지 않고 다음 자기 턴 티켓만 부여
+        p.pendingFlight = true;
+        finishTurn(false);
+        return;
+      }
+      finishTurn(false);
+    }
+
+    function rollDice() {
+      if (state.phase !== 'IDLE') return;
+      state.phase = 'MOVING';
+      syncUI();
+
+      const p = currentPlayer();
+      const d1 = 1 + Math.floor(Math.random() * 6);
+      const d2 = 1 + Math.floor(Math.random() * 6);
+      const nextPos = (p.pos + d1 + d2) % TILE_COUNT;
+      resolveArrival(p, nextPos);
+    }
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
 
-    let tilePositions = [];
-    let tileMeshes = [];
-    let buildingMeshes = {};
-    let auraRings = [];
-    let zzzCubes = [];
-    let dioramaSpinners = [];
-    let dioramaFloaters = [];
-    let pawnMeshes = [];
-
-    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-
-    function buildVoxelModel(modelKey, scale = 0.24) {
-      const coords = VOXEL_MODELS[modelKey];
-      if (!coords || !coords.length) return null;
-      const g = new THREE.Group();
-      coords.forEach(([x, y, z, col]) => {
-        const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.45, metalness: 0.1 });
-        const m = new THREE.Mesh(unitBoxGeo, mat);
-        m.position.set(x * scale, (y + 0.5) * scale, z * scale);
-        m.scale.set(scale, scale, scale);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        g.add(m);
-      });
-      return g;
-    }
-
-    function addMegaAura(parentGroup, colorHex = 0xfacc15) {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.85, 0.06, 8, 28),
-        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 })
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.95;
-      parentGroup.add(ring);
-      auraRings.push(ring);
-
-      const gem = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.14),
-        new THREE.MeshBasicMaterial({ color: colorHex })
-      );
-      gem.position.set(0, 1.85, 0);
-      parentGroup.add(gem);
-      auraRings.push(gem);
-    }
-
-    // =========================================================
-    // 6. BOARD GEOMETRY, OUTWARD-FACING LABELS & CENTER DIORAMA
-    // =========================================================
-    const TILE_SIZE = 2.6;
-    const HALF_BOARD = 4 * TILE_SIZE; // 10.4
-
-    function computeTilePositions() {
-      tilePositions = [];
-      for (let i = 0; i < 8; i++) tilePositions.push({ x: HALF_BOARD - i * TILE_SIZE, z: HALF_BOARD });
-      for (let i = 0; i < 8; i++) tilePositions.push({ x: -HALF_BOARD, z: HALF_BOARD - i * TILE_SIZE });
-      for (let i = 0; i < 8; i++) tilePositions.push({ x: -HALF_BOARD + i * TILE_SIZE, z: -HALF_BOARD });
-      for (let i = 0; i < 8; i++) tilePositions.push({ x: HALF_BOARD, z: -HALF_BOARD + i * TILE_SIZE });
-    }
-
-    // Outward-facing texture rotation per board side so text reads right-side up when orbiting outside
-    function getOutwardTextureRotation(idx) {
-      if (idx >= 0 && idx <= 7) return 0;               // Bottom edge (+Z outward)
-      if (idx >= 8 && idx <= 15) return -Math.PI / 2;  // Left edge (-X outward)
-      if (idx >= 16 && idx <= 23) return Math.PI;      // Top edge (-Z outward)
-      return Math.PI / 2;                              // Right edge (+X outward)
-    }
-
-    function createTileTexture(tile) {
-      const c = document.createElement('canvas');
-      c.width = 256; c.height = 256;
-      const ctx = c.getContext('2d');
-      const theme = getTheme();
-
-      ctx.fillStyle = theme.id === 'pokemon' ? '#0f172a' : '#f8fafc';
-      ctx.fillRect(0, 0, 256, 256);
-
-      ctx.fillStyle = tile.color || '#64748b';
-      ctx.fillRect(0, 0, 256, tile.type === 'prop' || tile.type === 'legend' ? 58 : 256);
-
-      if (tile.type !== 'prop' && tile.type !== 'legend') {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-        ctx.fillRect(0, 0, 256, 256);
+    function resolveTileIndex(obj) {
+      let cur = obj;
+      while (cur) {
+        if (typeof cur.userData?.tileIndex === 'number') return cur.userData.tileIndex;
+        cur = cur.parent;
       }
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      if (tile.type === 'prop' || tile.type === 'legend') {
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 28px Inter, sans-serif';
-        ctx.fillText(tile.name, 128, 30);
-
-        if (tile.flag) {
-          ctx.font = '56px Inter, sans-serif';
-          ctx.fillText(tile.flag, 128, 124);
-        } else if (tile.type === 'legend') {
-          ctx.fillStyle = '#facc15';
-          ctx.font = 'bold 24px Inter, sans-serif';
-          ctx.fillText('★ 전설 슬롯 ★', 128, 122);
-        } else {
-          ctx.fillStyle = '#64748b';
-          ctx.font = 'bold 20px Inter, sans-serif';
-          ctx.fillText('3D 진화', 128, 122);
-        }
-
-        ctx.fillStyle = theme.id === 'pokemon' ? '#fbbf24' : '#0f172a';
-        ctx.font = 'bold 28px Inter, sans-serif';
-        ctx.fillText(tile.price + 'G', 128, 214);
-      } else {
-        ctx.font = '68px Inter, sans-serif';
-        ctx.fillText(tile.icon || '★', 128, 104);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 28px Inter, sans-serif';
-        ctx.fillText(tile.name, 128, 198);
-      }
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.anisotropy = 4;
-      tex.center.set(0.5, 0.5);
-      tex.rotation = getOutwardTextureRotation(tile.idx);
-      return tex;
-    }
-
-    function createCenterFloorTexture(themeId) {
-      const c = document.createElement('canvas');
-      c.width = 512; c.height = 512;
-      const ctx = c.getContext('2d');
-      if (themeId === 'pokemon') {
-        ctx.fillStyle = '#172554';
-        ctx.fillRect(0, 0, 512, 512);
-        // Giant inlaid Pokéball emblem
-        ctx.beginPath(); ctx.arc(256, 256, 170, Math.PI, 0); ctx.fillStyle = 'rgba(239, 68, 68, 0.35)'; ctx.fill();
-        ctx.beginPath(); ctx.arc(256, 256, 170, 0, Math.PI); ctx.fillStyle = 'rgba(248, 250, 252, 0.25)'; ctx.fill();
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)'; ctx.fillRect(86, 240, 340, 32);
-        ctx.beginPath(); ctx.arc(256, 256, 52, 0, Math.PI * 2); ctx.fillStyle = 'rgba(15, 23, 42, 0.85)'; ctx.fill();
-        ctx.beginPath(); ctx.arc(256, 256, 32, 0, Math.PI * 2); ctx.fillStyle = 'rgba(248, 250, 252, 0.75)'; ctx.fill();
-      } else {
-        ctx.fillStyle = '#0369a1';
-        ctx.fillRect(0, 0, 512, 512);
-        // Compass rose inlay
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
-        ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.arc(256, 256, 175, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(256, 256, 130, 0, Math.PI * 2); ctx.stroke();
-        for (let i = 0; i < 8; i++) {
-          const a = (i * Math.PI) / 4;
-          ctx.beginPath();
-          ctx.moveTo(256, 256);
-          ctx.lineTo(256 + Math.cos(a) * 170, 256 + Math.sin(a) * 170);
-          ctx.stroke();
-        }
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.75)';
-        ctx.font = 'bold 34px Inter, sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('N', 256, 54); ctx.fillText('S', 256, 458);
-        ctx.fillText('E', 458, 256); ctx.fillText('W', 54, 256);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.anisotropy = 4;
-      return tex;
-    }
-
-    function buildCenterDiorama() {
-      while (dioramaGroup.children.length) dioramaGroup.remove(dioramaGroup.children[0]);
-      dioramaSpinners = [];
-      dioramaFloaters = [];
-      const theme = getTheme();
-      const cornerOff = 6.6;
-
-      if (theme.id === 'pokemon') {
-        // 4 Elemental Crystal Pedestals (Fire, Water, Grass, Electric/Dragon)
-        const elements = [
-          { x: -cornerOff, z: -cornerOff, col: 0xef4444 },
-          { x: cornerOff, z: -cornerOff, col: 0x38bdf8 },
-          { x: -cornerOff, z: cornerOff, col: 0x22c55e },
-          { x: cornerOff, z: cornerOff, col: 0xfacc15 }
-        ];
-        elements.forEach((el, i) => {
-          const ped = new THREE.Mesh(
-            new THREE.BoxGeometry(1.4, 0.5, 1.4),
-            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
-          );
-          ped.position.set(el.x, 0.28, el.z);
-          ped.castShadow = true;
-          dioramaGroup.add(ped);
-
-          const crystal = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.52),
-            new THREE.MeshStandardMaterial({ color: el.col, emissive: el.col, emissiveIntensity: 0.35, roughness: 0.2 })
-          );
-          crystal.position.set(el.x, 1.35, el.z);
-          crystal.userData = { baseY: 1.35, phase: i * 1.5 };
-          dioramaGroup.add(crystal);
-          dioramaFloaters.push(crystal);
-
-          const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(0.85, 0.04, 8, 24),
-            new THREE.MeshBasicMaterial({ color: el.col, transparent: true, opacity: 0.7 })
-          );
-          ring.rotation.x = Math.PI / 2;
-          ring.position.set(el.x, 0.6, el.z);
-          dioramaGroup.add(ring);
-          dioramaSpinners.push(ring);
-        });
-      } else {
-        // World Tour Diorama: Rotating Voxel Earth Globe + Mini Eiffel + Mini Plane + Mini Statue
-        const globeGroup = new THREE.Group();
-        globeGroup.position.set(-cornerOff, 1.5, -cornerOff);
-        const ocean = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 }));
-        globeGroup.add(ocean);
-        [[0.4,0.3,0.72],[0.1,-0.2,0.72],[-0.3,0.2,-0.72],[0.72,0.1,0.2],[-0.72,-0.1,0.1]].forEach(([x,y,z]) => {
-          const land = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.12), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
-          land.position.set(x, y, z);
-          globeGroup.add(land);
-        });
-        dioramaGroup.add(globeGroup);
-        dioramaSpinners.push(globeGroup);
-
-        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.4), new THREE.MeshStandardMaterial({ color: 0x334155 }));
-        plinth.position.set(-cornerOff, 0.25, -cornerOff);
-        dioramaGroup.add(plinth);
-
-        // Mini Eiffel Tower at (+cornerOff, -cornerOff)
-        const eiffel = new THREE.Group();
-        eiffel.position.set(cornerOff, 0.1, -cornerOff);
-        [
-          [1.2, 0.3, 1.2, 0.15],
-          [0.8, 0.9, 0.8, 0.75],
-          [0.45, 0.9, 0.45, 1.65],
-          [0.2, 0.7, 0.2, 2.45]
-        ].forEach(([w, h, d, y]) => {
-          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.4 }));
-          m.position.y = y; m.castShadow = true; eiffel.add(m);
-        });
-        dioramaGroup.add(eiffel);
-
-        // Mini Airplane at (+cornerOff, +cornerOff)
-        const plane = buildVoxelModel('world_plane', 0.22);
-        if (plane) {
-          plane.position.set(cornerOff, 0.8, cornerOff);
-          plane.userData = { baseY: 0.8, phase: 0.5 };
-          dioramaGroup.add(plane);
-          dioramaFloaters.push(plane);
-        }
-
-        // Mini Statue Pedestal at (-cornerOff, +cornerOff)
-        const statue = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.8, 0.7), new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.3 }));
-        statue.position.set(-cornerOff, 1.0, cornerOff);
-        statue.castShadow = true;
-        dioramaGroup.add(statue);
-      }
-    }
-
-    function buildBoard() {
-      while (boardGroup.children.length) boardGroup.remove(boardGroup.children[0]);
-      while (buildingsGroup.children.length) buildingsGroup.remove(buildingsGroup.children[0]);
-      while (pawnsGroup.children.length) pawnsGroup.remove(pawnsGroup.children[0]);
-      while (highlightGroup.children.length) highlightGroup.remove(highlightGroup.children[0]);
-      buildingMeshes = {};
-      tileMeshes = [];
-      auraRings = [];
-      zzzCubes = [];
-
-      const theme = getTheme();
-      scene.background = new THREE.Color(theme.bgColor);
-      scene.fog = new THREE.FogExp2(theme.bgColor, 0.011);
-
-      computeTilePositions();
-
-      // Solid Board Base
-      const baseMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(9 * TILE_SIZE + 0.8, 0.8, 9 * TILE_SIZE + 0.8),
-        new THREE.MeshStandardMaterial({ color: theme.boardBg, roughness: 0.7 })
-      );
-      baseMesh.position.y = -0.45;
-      baseMesh.receiveShadow = true;
-      boardGroup.add(baseMesh);
-
-      // Center Arena Floor with Inlaid Emblem
-      const centerFloor = new THREE.Mesh(
-        new THREE.BoxGeometry(7 * TILE_SIZE - 0.3, 0.12, 7 * TILE_SIZE - 0.3),
-        new THREE.MeshStandardMaterial({ map: createCenterFloorTexture(theme.id), roughness: 0.55 })
-      );
-      centerFloor.position.y = -0.02;
-      centerFloor.receiveShadow = true;
-      boardGroup.add(centerFloor);
-
-      // Arena Gold Frame
-      const borderMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.35 });
-      const arenaLen = 7 * TILE_SIZE - 0.3;
-      const bw = 0.22;
-      [[arenaLen, bw, 0, arenaLen / 2], [arenaLen, bw, 0, -arenaLen / 2], [bw, arenaLen, arenaLen / 2, 0], [bw, arenaLen, -arenaLen / 2, 0]]
-        .forEach(([w, d, x, z]) => {
-          const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), borderMat);
-          m.position.set(x, 0.12, z);
-          boardGroup.add(m);
-        });
-
-      // Build 32 Tiles
-      const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.12, 0.24, TILE_SIZE - 0.12);
-      theme.tiles.forEach((tile) => {
-        const pos = tilePositions[tile.idx];
-        const topTex = createTileTexture(tile);
-        const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(tile.color || '#475569'), roughness: 0.6 });
-        const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.5 });
-        const mesh = new THREE.Mesh(tileGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-        mesh.position.set(pos.x, 0.08, pos.z);
-        mesh.receiveShadow = true;
-        mesh.castShadow = true;
-        mesh.userData = { tileIdx: tile.idx };
-        boardGroup.add(mesh);
-        tileMeshes.push(mesh);
-
-        // Corner & Side-Center Handcrafted Voxel Sculptures
-        if (tile.cornerModel) {
-          const sculpt = buildVoxelModel(tile.cornerModel, 0.26);
-          if (sculpt) {
-            sculpt.position.set(pos.x, 0.22, pos.z);
-            if (tile.idx === 4) sculpt.rotation.y = Math.PI;
-            if (tile.idx === 12) sculpt.rotation.y = Math.PI / 2;
-            if (tile.idx === 28) sculpt.rotation.y = -Math.PI / 2;
-            boardGroup.add(sculpt);
-
-            if (tile.cornerModel === 'snorlax') {
-              for (let i = 0; i < 3; i++) {
-                const zCube = new THREE.Mesh(
-                  new THREE.BoxGeometry(0.18 + i * 0.04, 0.18 + i * 0.04, 0.06),
-                  new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
-                );
-                zCube.position.set(pos.x - 0.55 - i * 0.2, 1.3 + i * 0.35, pos.z + 0.1);
-                zCube.userData = { baseY: 1.3 + i * 0.35, phase: i * 1.4 };
-                boardGroup.add(zCube);
-                zzzCubes.push(zCube);
-              }
-            }
-          }
-        }
-
-        // Unowned Pokéball Marker on Pokémon Regular Property Tiles
-        if (theme.id === 'pokemon' && tile.type === 'prop') {
-          updateTileBuilding(tile.idx);
-        }
-      });
-
-      buildCenterDiorama();
-
-      // Player Voxel Tokens
-      pawnMeshes = [];
-      for (let i = 0; i < 2; i++) {
-        const pGroup = new THREE.Group();
-        const col = theme.playerColors[i];
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.56), new THREE.MeshStandardMaterial({ color: col, roughness: 0.3 }));
-        body.position.y = 0.45; body.castShadow = true; pGroup.add(body);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 }));
-        head.position.y = 1.05; head.castShadow = true; pGroup.add(head);
-        const hat = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.22, 0.54), new THREE.MeshStandardMaterial({ color: col, roughness: 0.3 }));
-        hat.position.y = 1.35; pGroup.add(hat);
-
-        const sp = tilePositions[0];
-        pGroup.position.set(sp.x + (i === 0 ? -0.45 : 0.45), 0.22, sp.z + (i === 0 ? 0.35 : -0.35));
-        pawnsGroup.add(pGroup);
-        pawnMeshes.push(pGroup);
-      }
-    }
-
-    function createBuildingMesh(tile, own) {
-      const theme = getTheme();
-
-      // Unowned Pokémon prop -> cute 3D voxel Pokéball marker
-      if (!own) {
-        if (theme.id === 'pokemon' && tile.type === 'prop') {
-          return buildVoxelModel('pokeball', 0.16);
-        }
-        return null;
-      }
-
-      const pCol = theme.playerColors[own.owner];
-
-      // Legendary / Special Island
-      if (tile.type === 'legend') {
-        const key = own.tier >= 1 ? tile.megaModel : tile.model;
-        const sculpt = buildVoxelModel(key, 0.26) || new THREE.Group();
-        const ped = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 1.45), new THREE.MeshStandardMaterial({ color: pCol, roughness: 0.4 }));
-        ped.position.y = 0.07; sculpt.add(ped);
-        if (own.tier >= 1) addMegaAura(sculpt, tile.auraColor || 0xfacc15);
-        return sculpt;
-      }
-
-      // Pokémon 4-Stage Voxel Evolution
-      if (theme.id === 'pokemon' && tile.model) {
-        const safeTier = Math.max(0, Math.min(3, own.tier || 0));
-        const scale = 0.21 + safeTier * 0.028;
-        const sculpt = buildVoxelModel(`${tile.model}_${safeTier}`, scale);
-        if (sculpt) {
-          const ped = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 1.3), new THREE.MeshStandardMaterial({ color: pCol, roughness: 0.4 }));
-          ped.position.y = 0.06; sculpt.add(ped);
-          if (safeTier >= 3) addMegaAura(sculpt, tile.auraColor || 0xfacc15);
-          return sculpt;
-        }
-      }
-
-      // World Tour 4-Stage Voxel Buildings
-      const g = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 1.2), new THREE.MeshStandardMaterial({ color: pCol, roughness: 0.4 }));
-      base.position.y = 0.06; g.add(base);
-      if (own.tier === 0) {
-        const house = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.75), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
-        house.position.y = 0.38; house.castShadow = true; g.add(house);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.4, 4), new THREE.MeshStandardMaterial({ color: pCol }));
-        roof.position.y = 0.85; roof.rotation.y = Math.PI / 4; g.add(roof);
-      } else if (own.tier === 1) {
-        const bld = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.2, 0.88), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
-        bld.position.y = 0.7; bld.castShadow = true; g.add(bld);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.6), new THREE.MeshStandardMaterial({ color: pCol }));
-        cap.position.y = 1.4; g.add(cap);
-      } else if (own.tier === 2) {
-        const hotel = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.75, 0.96), new THREE.MeshStandardMaterial({ color: 0x93c5fd }));
-        hotel.position.y = 0.98; hotel.castShadow = true; g.add(hotel);
-        const sign = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.7), new THREE.MeshStandardMaterial({ color: pCol }));
-        sign.position.y = 1.98; g.add(sign);
-      } else {
-        const lm = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 1.05), new THREE.MeshStandardMaterial({ color: pCol, metalness: 0.3, roughness: 0.25 }));
-        lm.position.y = 1.28; lm.castShadow = true; g.add(lm);
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.5 }));
-        spire.position.y = 2.85; spire.rotation.y = Math.PI / 4; g.add(spire);
-        addMegaAura(g, 0xfacc15);
-      }
-      return g;
-    }
-
-    function updateTileBuilding(tileIdx) {
-      if (buildingMeshes[tileIdx]) {
-        buildingsGroup.remove(buildingMeshes[tileIdx]);
-        delete buildingMeshes[tileIdx];
-      }
-      const tile = getTheme().tiles[tileIdx];
-      const own = ownership[tileIdx] || null;
-      const mesh = createBuildingMesh(tile, own);
-      if (!mesh) return;
-      const pos = tilePositions[tileIdx];
-      mesh.position.set(pos.x, 0.2, pos.z);
-      mesh.rotation.y = Math.atan2(-pos.x, -pos.z);
-      buildingsGroup.add(mesh);
-      buildingMeshes[tileIdx] = mesh;
-    }
-
-    // =========================================================
-    // 7. 3D PIP-TEXTURED DICE ARENA
-    // =========================================================
-    function createDieFaceTexture(num) {
-      const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 128, 128);
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 120, 120);
-      const pips = {
-        1: [[64,64]], 2: [[34,34],[94,94]], 3: [[34,34],[64,64],[94,94]],
-        4: [[34,34],[94,34],[34,94],[94,94]], 5: [[34,34],[94,34],[64,64],[34,94],[94,94]],
-        6: [[34,28],[94,28],[34,64],[94,64],[34,100],[94,100]]
-      };
-      ctx.fillStyle = num === 1 ? '#ef4444' : '#0f172a';
-      pips[num].forEach(([x,y]) => { ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill(); });
-      return new THREE.CanvasTexture(c);
-    }
-
-    const dieMaterials = [3, 4, 1, 6, 2, 5].map(n => new THREE.MeshStandardMaterial({ map: createDieFaceTexture(n), roughness: 0.3 }));
-    const dieGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
-    const diceMeshes = [new THREE.Mesh(dieGeo, dieMaterials), new THREE.Mesh(dieGeo, dieMaterials)];
-    diceMeshes[0].position.set(-1.35, 0.85, 0);
-    diceMeshes[1].position.set(1.35, 0.85, 0);
-    diceMeshes.forEach(d => { d.castShadow = true; diceGroup.add(d); });
-
-    function getEulerForFaceUp(val) {
-      switch (val) {
-        case 1: return new THREE.Euler(0, 0, 0);
-        case 2: return new THREE.Euler(-Math.PI / 2, 0, 0);
-        case 3: return new THREE.Euler(0, 0, Math.PI / 2);
-        case 4: return new THREE.Euler(0, 0, -Math.PI / 2);
-        case 5: return new THREE.Euler(Math.PI / 2, 0, 0);
-        case 6: return new THREE.Euler(Math.PI, 0, 0);
-        default: return new THREE.Euler(0, 0, 0);
-      }
-    }
-
-    function animateDiceRoll(d1, d2) {
-      return new Promise((resolve) => {
-        SFX.dice();
-        const duration = 740;
-        const start = performance.now();
-        const e1 = getEulerForFaceUp(d1), e2 = getEulerForFaceUp(d2);
-        function tick(now) {
-          const t = Math.min(1, (now - start) / duration);
-          const bounceY = Math.abs(Math.sin(t * Math.PI * 3)) * (1 - t) * 4.5 + 0.85;
-          diceMeshes[0].position.set(-1.35 + Math.sin(t * 9) * (1 - t) * 0.5, bounceY, Math.cos(t * 7) * (1 - t) * 0.4);
-          diceMeshes[1].position.set(1.35 - Math.sin(t * 8) * (1 - t) * 0.5, bounceY, -Math.cos(t * 9) * (1 - t) * 0.4);
-          if (t < 0.82) {
-            diceMeshes[0].rotation.x += 0.38; diceMeshes[0].rotation.y += 0.25;
-            diceMeshes[1].rotation.x -= 0.32; diceMeshes[1].rotation.z += 0.29;
-          } else {
-            diceMeshes[0].rotation.copy(e1);
-            diceMeshes[1].rotation.copy(e2);
-          }
-          if (t < 1) requestAnimationFrame(tick);
-          else {
-            diceMeshes[0].position.set(-1.35, 0.85, 0);
-            diceMeshes[1].position.set(1.35, 0.85, 0);
-            resolve();
-          }
-        }
-        requestAnimationFrame(tick);
-      });
-    }
-
-    // =========================================================
-    // 8. 3D RAYCASTER FOR FLIGHT DESTINATION SELECTION
-    // =========================================================
-    function showFlightHighlights(show) {
-      while (highlightGroup.children.length) highlightGroup.remove(highlightGroup.children[0]);
-      if (!show) return;
-      const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.38, side: THREE.DoubleSide });
-      const geo = new THREE.PlaneGeometry(TILE_SIZE - 0.16, TILE_SIZE - 0.16);
-      tilePositions.forEach((pos, idx) => {
-        if (idx === 24) return;
-        const m = new THREE.Mesh(geo, mat);
-        m.rotation.x = -Math.PI / 2;
-        m.position.set(pos.x, 0.22, pos.z);
-        highlightGroup.add(m);
-      });
+      return null;
     }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (!isSelectingFlight || isBusy) return;
+      if (state.phase !== 'FLIGHT_SELECT') return;
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(tileMeshes, false);
-      if (hits.length > 0) {
-        const idx = hits[0].object.userData.tileIdx;
-        if (idx !== undefined && idx !== 24) {
-          executeFlightTo(currentTurn, idx);
-        }
-      }
-    });
 
-    // =========================================================
-    // 9. ANIMATION LOOP & RESIZE
-    // =========================================================
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    function animate() {
-      requestAnimationFrame(animate);
-      const t = performance.now() * 0.002;
-      auraRings.forEach((r, i) => {
-        if (r.geometry.type === 'TorusGeometry') r.rotation.z = t * 1.4 + i;
-        else { r.rotation.y = t * 2.2; r.position.y = 1.82 + Math.sin(t * 2.5 + i) * 0.14; }
-      });
-      zzzCubes.forEach((z) => {
-        z.position.y = z.userData.baseY + Math.sin(t * 1.8 + z.userData.phase) * 0.16;
-        z.rotation.y = Math.sin(t + z.userData.phase) * 0.35;
-      });
-      dioramaSpinners.forEach((s) => { s.rotation.y = t * 0.7; });
-      dioramaFloaters.forEach((f) => {
-        f.position.y = f.userData.baseY + Math.sin(t * 2 + f.userData.phase) * 0.15;
-        f.rotation.y = t * 0.8;
-      });
-      controls.update();
-      renderer.render(scene, camera);
-    }
-
-    // =========================================================
-    // 10. UI & START / SETTINGS HANDLERS
-    // =========================================================
-    function selectMode(mode) {
-      selectedMode = mode;
-      document.getElementById('mode-ai').className = mode === 'ai'
-        ? 'p-3 rounded-2xl border-2 border-amber-400 bg-amber-400/15 font-bold text-sm text-white transition'
-        : 'p-3 rounded-2xl border-2 border-slate-700 bg-slate-800/60 font-bold text-sm text-slate-300 hover:border-slate-500 transition';
-      document.getElementById('mode-pvp').className = mode === 'pvp'
-        ? 'p-3 rounded-2xl border-2 border-amber-400 bg-amber-400/15 font-bold text-sm text-white transition'
-        : 'p-3 rounded-2xl border-2 border-slate-700 bg-slate-800/60 font-bold text-sm text-slate-300 hover:border-slate-500 transition';
-    }
-
-    function selectTheme(id) {
-      selectedThemeId = id;
-      document.getElementById('theme-pokemon').className = id === 'pokemon'
-        ? 'p-3.5 rounded-2xl border-2 border-amber-400 bg-amber-400/15 text-left transition'
-        : 'p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/60 text-left hover:border-slate-500 transition';
-      document.getElementById('theme-world').className = id === 'world'
-        ? 'p-3.5 rounded-2xl border-2 border-amber-400 bg-amber-400/15 text-left transition'
-        : 'p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/60 text-left hover:border-slate-500 transition';
-    }
-
-    function openSettings() { document.getElementById('settings-modal').classList.remove('hidden'); }
-    function closeSettings() { document.getElementById('settings-modal').classList.add('hidden'); }
-    function toggleSound() {
-      soundEnabled = !soundEnabled;
-      const el = document.getElementById('sound-status-text');
-      el.textContent = soundEnabled ? '켜짐' : '꺼짐';
-      el.className = soundEnabled ? 'text-emerald-400' : 'text-slate-400';
-    }
-
-    function returnToStartScreen() {
-      gameActive = false; isBusy = false; isSelectingFlight = false;
-      showFlightHighlights(false);
-      closeSettings();
-      ['action-modal','fly-modal','gameover-modal','hud-top','hud-bottom','mobile-utils','flight-banner']
-        .forEach(id => document.getElementById(id).classList.add('hidden'));
-      document.getElementById('start-modal').classList.remove('hidden');
-    }
-
-    function startNewGame() {
-      ensureAudio();
-      activeTheme = THEMES[selectedThemeId];
-      ownership = {};
-      currentTurn = 0;
-      doublesStreak = 0;
-      isBusy = false;
-      isSelectingFlight = false;
-      gameActive = true;
-
-      players = [
-        { name: '플레이어 1', isAI: false, gold: INITIAL_GOLD, pos: 0, trappedTurns: 0, pendingFlight: false },
-        { name: selectedMode === 'ai' ? 'AI 트레이너' : '플레이어 2', isAI: selectedMode === 'ai', gold: INITIAL_GOLD, pos: 0, trappedTurns: 0, pendingFlight: false }
-      ];
-
-      document.getElementById('start-modal').classList.add('hidden');
-      document.getElementById('hud-top').classList.remove('hidden');
-      document.getElementById('hud-bottom').classList.remove('hidden');
-      document.getElementById('mobile-utils').classList.remove('hidden');
-      document.getElementById('hud-theme-pill').textContent = activeTheme.name;
-      document.getElementById('log-list').innerHTML = '';
-      document.getElementById('dice-readout').classList.add('hidden');
-
-      buildBoard();
-      resetCamera();
-      updateHUD();
-      addLog(`🎮 ${activeTheme.name} 새 게임 시작! (초기 자금 ${formatGold(INITIAL_GOLD)})`, 'text-amber-300 font-bold');
-    }
-
-    function getLegendaryCount(owner) {
-      return getTheme().tiles.filter(t => t.type === 'legend' && ownership[t.idx]?.owner === owner).length;
-    }
-
-    function hasGroupMonopoly(group, owner) {
-      if (!group) return false;
-      const grp = getTheme().tiles.filter(t => t.group === group);
-      return grp.length > 0 && grp.every(t => ownership[t.idx]?.owner === owner);
-    }
-
-    function updateHUD() {
-      const theme = getTheme();
-      players.forEach((p, idx) => {
-        document.getElementById(`p${idx}-name`).textContent = p.name;
-        document.getElementById(`p${idx}-money`).textContent = formatGold(p.gold);
-        const count = Object.values(ownership).filter(o => o.owner === idx).length;
-        document.getElementById(`p${idx}-assets`).textContent = `보유 ${count}`;
-
-        const badge = document.getElementById(`p${idx}-turn-badge`);
-        const card = document.getElementById(`p${idx}-card`);
-        if (currentTurn === idx) {
-          badge.classList.remove('hidden');
-          card.classList.add(idx === 0 ? 'border-blue-400' : 'border-rose-400');
-          card.classList.remove('border-slate-600/50');
-        } else {
-          badge.classList.add('hidden');
-          card.classList.remove('border-blue-400', 'border-rose-400');
-          card.classList.add('border-slate-600/50');
-        }
-
-        // Status badges (Trapped, Flight Ready, Legendary Synergy)
-        const badgesBox = document.getElementById(`p${idx}-badges`);
-        badgesBox.innerHTML = '';
-        const lCount = getLegendaryCount(idx);
-        if (lCount > 0) {
-          badgesBox.innerHTML += `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">★ ${theme.legendLabel} ×${lCount}</span>`;
-        }
-        if (p.pendingFlight) {
-          badgesBox.innerHTML += `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-400/25 text-sky-200">✈️ 비행 대기</span>`;
-        }
-        if (p.trappedTurns > 0) {
-          badgesBox.innerHTML += `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200">😴 대기 ${p.trappedTurns}턴</span>`;
-        }
-      });
-
-      const curP = players[currentTurn];
-      const rollBtn = document.getElementById('btn-roll');
-      const fineBtn = document.getElementById('btn-pay-fine');
-      const flyPickerBtn = document.getElementById('btn-flight-picker');
-
-      if (!gameActive || isBusy || !curP || curP.isAI) {
-        rollBtn.disabled = true;
-        fineBtn.classList.add('hidden');
-        flyPickerBtn.classList.add('hidden');
-      } else if (isSelectingFlight) {
-        rollBtn.classList.add('hidden');
-        fineBtn.classList.add('hidden');
-        flyPickerBtn.classList.remove('hidden');
-      } else {
-        rollBtn.classList.remove('hidden');
-        rollBtn.disabled = false;
-        flyPickerBtn.classList.add('hidden');
-        if (curP.trappedTurns > 0 && curP.gold >= ISLAND_FINE) {
-          fineBtn.classList.remove('hidden');
-        } else {
-          fineBtn.classList.add('hidden');
-        }
-      }
-    }
-
-    function showActionModal(badge, title, desc, buttons) {
-      document.getElementById('action-badge').textContent = badge;
-      document.getElementById('action-title').textContent = title;
-      document.getElementById('action-desc').textContent = desc;
-      const box = document.getElementById('action-buttons');
-      box.innerHTML = '';
-      buttons.forEach(b => {
-        const btn = document.createElement('button');
-        btn.className = b.cls || 'w-full py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 font-bold text-sm text-white';
-        btn.textContent = b.label;
-        btn.disabled = !!b.disabled;
-        btn.onclick = () => {
-          document.getElementById('action-modal').classList.add('hidden');
-          if (b.onClick) b.onClick();
-        };
-        box.appendChild(btn);
-      });
-      document.getElementById('action-modal').classList.remove('hidden');
-    }
-
-    // =========================================================
-    // 11. TOLL & UPGRADE CALCULATIONS
-    // =========================================================
-    function calcToll(tileIdx) {
-      const own = ownership[tileIdx];
-      if (!own) return 0;
-      const tile = getTheme().tiles[tileIdx];
-      if (tile.type === 'legend') {
-        const lCount = getLegendaryCount(own.owner); // 1,2,3,4
-        const base = tile.price * (own.tier >= 1 ? 1.4 : 0.85);
-        return Math.round(base * lCount);
-      }
-      const mult = [0.45, 0.9, 1.65, 2.8][own.tier] || 0.45;
-      let toll = tile.price * mult;
-      if (hasGroupMonopoly(tile.group, own.owner)) toll *= 2;
-      return Math.round(toll);
-    }
-
-    function calcUpgradeCost(tileIdx) {
-      const tile = getTheme().tiles[tileIdx];
-      const own = ownership[tileIdx];
-      if (!own) return tile.price;
-      if (tile.type === 'legend') return Math.round(tile.price * 0.85);
-      return Math.round(tile.price * (0.65 + own.tier * 0.25));
-    }
-
-    // =========================================================
-    // 12. TURN, FLIGHT, MOVEMENT & LANDING RULES
-    // =========================================================
-    function beginCurrentTurn() {
-      if (!gameActive) return;
-      const p = players[currentTurn];
-
-      // Check Next-Turn Flight (공중날기 / 세계여행)
-      if (p.pendingFlight) {
-        p.pendingFlight = false;
-        if (p.isAI) {
-          isBusy = true;
-          updateHUD();
-          setTimeout(() => {
-            const target = pickAIStrategicFlightTarget(currentTurn);
-            executeFlightTo(currentTurn, target);
-          }, 700);
+      const hits = raycaster.intersectObjects(tileMeshes, true);
+      for (const h of hits) {
+        const idx = resolveTileIndex(h.object);
+        const p = currentPlayer();
+        if (idx !== null && idx !== p.pos) {
+          p.pendingFlight = false;
+          state.phase = 'FLYING';
+          setFlightHighlight(false);
+          resolveArrival(p, idx);
           return;
         }
-        isSelectingFlight = true;
-        showFlightHighlights(true);
-        const theme = getTheme();
-        document.getElementById('flight-banner-title').textContent = theme.id === 'pokemon'
-          ? '🕊️ 공중날기 차례! 이동할 칸을 클릭하세요'
-          : '✈️ 세계여행 차례! 이동할 도시를 클릭하세요';
-        document.getElementById('flight-banner').classList.remove('hidden');
-        addLog(`✈️ ${p.name}: 목적지 선택 모드가 활성화되었습니다!`, 'text-sky-300 font-bold');
-        updateHUD();
-        return;
       }
+    });
 
-      isBusy = false;
-      updateHUD();
-      if (p.isAI) {
-        setTimeout(() => {
-          if (p.trappedTurns > 0 && p.gold >= ISLAND_FINE + 400) {
-            onPayFineClicked(true);
-          } else {
-            executeTurnRoll();
-          }
-        }, 800);
+    document.getElementById('btn-roll').addEventListener('click', rollDice);
+    document.getElementById('btn-cancel-flight').addEventListener('click', () => {
+      const p = currentPlayer();
+      p.pendingFlight = false;
+      setFlightHighlight(false);
+      state.phase = 'IDLE';
+      syncUI();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!state.debug || !e.altKey) return;
+      const p = currentPlayer();
+      if (e.code === 'Digit1') {
+        p.pendingFlight = false;
+        resolveArrival(p, 24); // 공중날기 칸으로 즉시 이동 후 다음 턴에 선택 테스트
+      } else if (e.code === 'Digit2') {
+        resolveArrival(p, SNORLAX_TILE);
       }
-    }
+    });
 
-    function pickAIStrategicFlightTarget(aiIdx) {
-      const theme = getTheme();
-      // Prefer unowned legendaries first, then unowned properties, then own upgradable tiles
-      const unownedLegends = theme.tiles.filter(t => t.type === 'legend' && !ownership[t.idx] && players[aiIdx].gold >= t.price);
-      if (unownedLegends.length) return unownedLegends[0].idx;
-      const unownedProps = theme.tiles.filter(t => t.type === 'prop' && !ownership[t.idx] && players[aiIdx].gold >= t.price);
-      if (unownedProps.length) return unownedProps[Math.floor(Math.random() * unownedProps.length)].idx;
-      return 0;
-    }
-
-    function openFlightPickerModal() {
-      const theme = getTheme();
-      document.getElementById('fly-title').textContent = theme.id === 'pokemon' ? '🕊️ 공중날기 목적지 선택' : '✈️ 세계여행 목적지 선택';
-      const grid = document.getElementById('fly-grid');
-      grid.innerHTML = '';
-      theme.tiles.forEach(t => {
-        if (t.idx === 24) return;
-        const btn = document.createElement('button');
-        btn.className = 'p-2.5 rounded-xl bg-slate-800/90 hover:bg-sky-500/30 border border-slate-600/60 text-left text-xs font-bold text-white transition';
-        btn.textContent = `${t.flag || t.icon || '●'} ${t.name}`;
-        btn.onclick = () => {
-          closeFlightPickerModal();
-          executeFlightTo(currentTurn, t.idx);
-        };
-        grid.appendChild(btn);
-      });
-      document.getElementById('fly-modal').classList.remove('hidden');
-    }
-
-    function closeFlightPickerModal() {
-      document.getElementById('fly-modal').classList.add('hidden');
-    }
-
-    async function executeFlightTo(pIdx, targetIdx) {
-      isSelectingFlight = false;
-      isBusy = true;
-      showFlightHighlights(false);
-      document.getElementById('flight-banner').classList.add('hidden');
-      closeFlightPickerModal();
-      updateHUD();
-
-      const p = players[pIdx];
-      const targetTile = getTheme().tiles[targetIdx];
-      const passStart = targetIdx < 24; // Flying clockwise from 24 to 0..23 passes Start (0)
-      SFX.fly();
-      addLog(`✈️ ${p.name}이(가) ${targetTile.name}(으)로 비행 이동합니다!`, 'text-sky-300 font-bold');
-
-      await animateParabolicFlight(pIdx, targetIdx);
-      p.pos = targetIdx;
-      if (passStart) {
-        p.gold += START_BONUS;
-        SFX.gold();
-        addLog(`🎉 출발지 통과 보너스 ${formatGold(START_BONUS)} 획득!`, 'text-emerald-300');
-        updateHUD();
-      }
-      await handleTileLanding(pIdx, false);
-    }
-
-    function animateParabolicFlight(pIdx, targetIdx) {
-      return new Promise((resolve) => {
-        const mesh = pawnMeshes[pIdx];
-        const startPos = mesh.position.clone();
-        const tp = tilePositions[targetIdx];
-        const endPos = new THREE.Vector3(tp.x + (pIdx === 0 ? -0.45 : 0.45), 0.22, tp.z + (pIdx === 0 ? 0.35 : -0.35));
-        const dur = 680;
-        const t0 = performance.now();
-        function step(now) {
-          const t = Math.min(1, (now - t0) / dur);
-          mesh.position.lerpVectors(startPos, endPos, t);
-          mesh.position.y = 0.22 + Math.sin(t * Math.PI) * 6.5;
-          if (t < 1) requestAnimationFrame(step);
-          else { mesh.position.copy(endPos); resolve(); }
-        }
-        requestAnimationFrame(step);
-      });
-    }
-
-    async function onPayFineClicked(fromAI = false) {
-      if (!gameActive || isBusy) return;
-      const p = players[currentTurn];
-      if (!fromAI && p.isAI) return;
-      if (p.trappedTurns <= 0 || p.gold < ISLAND_FINE) return;
-      p.gold -= ISLAND_FINE;
-      p.trappedTurns = 0;
-      SFX.gold();
-      addLog(`💰 ${p.name}이(가) ${formatGold(ISLAND_FINE)}을 내고 즉시 탈출했습니다!`, 'text-emerald-300');
-      updateHUD();
-      await executeTurnRoll();
-    }
-
-    async function onRollClicked() {
-      if (!gameActive || isBusy || isSelectingFlight) return;
-      if (players[currentTurn].isAI) return;
-      await executeTurnRoll();
-    }
-
-    async function executeTurnRoll() {
-      isBusy = true;
-      updateHUD();
-      const p = players[currentTurn];
-      const d1 = Math.floor(Math.random() * 6) + 1;
-      const d2 = Math.floor(Math.random() * 6) + 1;
-      const isDouble = d1 === d2;
-      const total = d1 + d2;
-
-      await animateDiceRoll(d1, d2);
-      document.getElementById('dice-readout').classList.remove('hidden');
-      document.getElementById('dice-values').textContent = `${d1} + ${d2} = ${total}${isDouble ? ' (더블!)' : ''}`;
-      addLog(`🎲 ${p.name}: [${d1}, ${d2}] 총 ${total}칸${isDouble ? ' 더블!' : ''}`);
-
-      // Island / Snorlax Trap handling
-      if (p.trappedTurns > 0) {
-        if (isDouble) {
-          p.trappedTurns = 0;
-          addLog(`✨ ${p.name}이(가) 더블로 탈출했습니다!`, 'text-emerald-300 font-bold');
-        } else {
-          p.trappedTurns--;
-          if (p.trappedTurns === 0) {
-            p.gold -= ISLAND_FINE;
-            addLog(`💸 ${p.name}이(가) 3턴 경과 벌금 ${formatGold(ISLAND_FINE)}을 내고 풀려났습니다.`, 'text-rose-300');
-            updateHUD();
-            if (checkBankruptcy()) return;
-          } else {
-            addLog(`😴 ${p.name}은(는) 탈출하지 못했습니다. (남은 ${p.trappedTurns}턴)`, 'text-slate-300');
-            return finishTurn(false);
-          }
-        }
-      }
-
-      // 3rd consecutive double -> Sent to Jail/Snorlax
-      if (isDouble) {
-        doublesStreak++;
-        if (doublesStreak >= 3) {
-          doublesStreak = 0;
-          p.trappedTurns = 3;
-          teleportPawn(currentTurn, 8, false);
-          addLog(`🚨 ${p.name} 3연속 더블! ${getTheme().tiles[8].name}(으)로 이동합니다!`, 'text-rose-300 font-bold');
-          return finishTurn(false);
-        }
-      } else {
-        doublesStreak = 0;
-      }
-
-      await movePawnSteps(currentTurn, total);
-      await handleTileLanding(currentTurn, isDouble);
-    }
-
-    function movePawnSteps(pIdx, steps) {
-      return new Promise((resolve) => {
-        const p = players[pIdx];
-        const mesh = pawnMeshes[pIdx];
-        let count = 0;
-        function hopOne() {
-          if (count >= steps) { resolve(); return; }
-          const nextPos = (p.pos + 1) % 32;
-          const fromV = mesh.position.clone();
-          const tp = tilePositions[nextPos];
-          const toV = new THREE.Vector3(tp.x + (pIdx === 0 ? -0.45 : 0.45), 0.22, tp.z + (pIdx === 0 ? 0.35 : -0.35));
-          const dur = 135;
-          const t0 = performance.now();
-          SFX.hop();
-          function frame(now) {
-            const t = Math.min(1, (now - t0) / dur);
-            mesh.position.lerpVectors(fromV, toV, t);
-            mesh.position.y = 0.22 + Math.sin(t * Math.PI) * 0.65;
-            if (t < 1) requestAnimationFrame(frame);
-            else {
-              mesh.position.copy(toV);
-              p.pos = nextPos;
-              if (p.pos === 0) {
-                p.gold += START_BONUS;
-                SFX.gold();
-                addLog(`🎉 ${p.name}: 출발지 통과 보너스 ${formatGold(START_BONUS)} 획득!`, 'text-emerald-300');
-                updateHUD();
-              }
-              count++;
-              hopOne();
-            }
-          }
-          requestAnimationFrame(frame);
-        }
-        hopOne();
-      });
-    }
-
-    function teleportPawn(pIdx, targetIdx, giveSalary = false) {
-      const p = players[pIdx];
-      p.pos = targetIdx;
-      const tp = tilePositions[targetIdx];
-      pawnMeshes[pIdx].position.set(tp.x + (pIdx === 0 ? -0.45 : 0.45), 0.22, tp.z + (pIdx === 0 ? 0.35 : -0.35));
-      if (giveSalary) {
-        p.gold += START_BONUS;
-        SFX.gold();
-        addLog(`🎉 ${p.name}: 출발 보너스 ${formatGold(START_BONUS)} 수령!`, 'text-emerald-300');
-      }
-      updateHUD();
-    }
-
-    async function handleTileLanding(pIdx, isDouble) {
-      const p = players[pIdx];
-      const theme = getTheme();
-      const tile = theme.tiles[p.pos];
-      const canExtra = isDouble && doublesStreak > 0 && doublesStreak <= 2 && p.trappedTurns === 0 && !p.pendingFlight;
-
-      if (tile.type === 'start' || tile.type === 'rest') {
-        addLog(`${p.name}: ${tile.name}에서 잠시 쉬어갑니다.`);
-        return finishTurn(canExtra);
-      }
-
-      if (tile.type === 'island') {
-        p.trappedTurns = 3;
-        addLog(`😴 ${p.name}이(가) ${tile.name}에 걸렸습니다! (더블 또는 ${formatGold(ISLAND_FINE)} 지불 시 탈출)`, 'text-amber-300');
-        return finishTurn(false);
-      }
-
-      // NEXT-TURN FLIGHT RULE: Mark pendingFlight = true and end turn!
-      if (tile.type === 'fly') {
-        p.pendingFlight = true;
-        addLog(`✈️ ${p.name}이(가) ${tile.name}에 도착! 다음 차례에 원하는 칸을 선택해 날아갑니다.`, 'text-sky-300 font-bold');
-        updateHUD();
-        return finishTurn(false);
-      }
-
-      if (tile.type === 'chance') {
-        SFX.chance();
-        const card = theme.chanceCards[Math.floor(Math.random() * theme.chanceCards.length)];
-        addLog(`📜 [${tile.name}] ${card.title}: ${card.desc}`, 'text-amber-200');
-        const apply = () => {
-          if (card.type === 'money') {
-            p.gold += card.amount;
-            updateHUD();
-            if (checkBankruptcy()) return;
-            finishTurn(canExtra);
-          } else if (card.type === 'move') {
-            teleportPawn(pIdx, card.target, !!card.salary);
-            handleTileLanding(pIdx, canExtra);
-          }
-        };
-        if (p.isAI) setTimeout(apply, 600);
-        else showActionModal(tile.name, card.title, card.desc, [{ label: '확인', cls: 'w-full py-3 rounded-2xl bg-amber-400 text-slate-950 font-extrabold text-sm', onClick: apply }]);
-        return;
-      }
-
-      // Property or Legendary Tile
-      const own = ownership[tile.idx];
-      if (!own) {
-        const canAfford = p.gold >= tile.price;
-        if (p.isAI) {
-          if (canAfford && (p.gold - tile.price > 150 || tile.type === 'legend')) buyTile(pIdx, tile.idx);
-          return finishTurn(canExtra);
-        }
-        const actionWord = theme.id === 'pokemon' ? (tile.type === 'legend' ? '전설 소환' : '포획하기') : '매입하기';
-        showActionModal(
-          tile.type === 'legend' ? `★ ${theme.legendLabel} 슬롯 (인수 불가)` : (theme.id === 'pokemon' ? '야생 포켓몬' : '미소유 도시'),
-          tile.name,
-          `${actionWord} 비용: ${formatGold(tile.price)}\n현재 보유 골드: ${formatGold(p.gold)}`,
-          [
-            {
-              label: `${actionWord} (${formatGold(tile.price)})`,
-              disabled: !canAfford,
-              cls: 'w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm disabled:opacity-40',
-              onClick: () => { buyTile(pIdx, tile.idx); finishTurn(canExtra); }
-            },
-            { label: '패스하기', onClick: () => finishTurn(canExtra) }
-          ]
-        );
-        return;
-      }
-
-      if (own.owner === pIdx) {
-        const maxTier = tile.type === 'legend' ? 1 : 3;
-        if (own.tier >= maxTier) {
-          addLog(`${p.name}: ${tile.name}은(는) 이미 최고 단계입니다.`);
-          return finishTurn(canExtra);
-        }
-        const cost = calcUpgradeCost(tile.idx);
-        const nextName = tile.type === 'legend'
-          ? tile.awakeName
-          : (theme.id === 'pokemon' ? tile.stages[own.tier + 1] : theme.tierNames[own.tier + 1]);
-        if (p.isAI) {
-          if (p.gold - cost > 150) upgradeTile(pIdx, tile.idx);
-          return finishTurn(canExtra);
-        }
-        showActionModal(
-          theme.id === 'pokemon' ? '진화 / 각성' : '증축 가능',
-          `${tile.name} → ${nextName}`,
-          `비용: ${formatGold(cost)}\n현재 보유 골드: ${formatGold(p.gold)}`,
-          [
-            {
-              label: `${nextName}(으)로 ${theme.id === 'pokemon' ? '진화' : '증축'} (${formatGold(cost)})`,
-              disabled: p.gold < cost,
-              cls: 'w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm disabled:opacity-40',
-              onClick: () => { upgradeTile(pIdx, tile.idx); finishTurn(canExtra); }
-            },
-            { label: '그만두기', onClick: () => finishTurn(canExtra) }
-          ]
-        );
-        return;
-      }
-
-      // Opponent's Tile -> Pay Toll & Optional Buyout
-      const toll = calcToll(tile.idx);
-      const other = players[own.owner];
-      p.gold -= toll;
-      other.gold += toll;
-      SFX.toll();
-      const monopolyTag = hasGroupMonopoly(tile.group, own.owner) ? ' (독점 ×2!)' : '';
-      const legendTag = tile.type === 'legend' ? ` (${theme.legendLabel} ×${getLegendaryCount(own.owner)}!)` : '';
-      addLog(`💸 ${p.name} → ${other.name}에게 ${tile.name} 통행료 ${formatGold(toll)} 지불!${monopolyTag}${legendTag}`, 'text-rose-300');
-      updateHUD();
-      if (checkBankruptcy()) return;
-
-      const canBuyout = tile.type !== 'legend' && own.tier < 3;
-      const buyoutCost = Math.round(tile.price * (1.2 + own.tier * 0.5));
-      if (canBuyout && !p.isAI && p.gold >= buyoutCost) {
-        showActionModal(
-          '인수 기회',
-          `${tile.name} 인수하기`,
-          `통행료 ${formatGold(toll)}을 지불했습니다.\n추가 ${formatGold(buyoutCost)}으로 인수할까요?`,
-          [
-            {
-              label: `인수하기 (${formatGold(buyoutCost)})`,
-              cls: 'w-full py-3 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-sm',
-              onClick: () => {
-                p.gold -= buyoutCost;
-                other.gold += buyoutCost;
-                own.owner = pIdx;
-                updateTileBuilding(tile.idx);
-                SFX.buy();
-                addLog(`🤝 ${p.name}이(가) ${tile.name}을(를) 인수했습니다!`, 'text-sky-300');
-                updateHUD();
-                finishTurn(canExtra);
-              }
-            },
-            { label: '인수 안 함', onClick: () => finishTurn(canExtra) }
-          ]
-        );
-      } else {
-        finishTurn(canExtra);
-      }
-    }
-
-    function buyTile(pIdx, tileIdx) {
-      const p = players[pIdx];
-      const tile = getTheme().tiles[tileIdx];
-      p.gold -= tile.price;
-      ownership[tileIdx] = { owner: pIdx, tier: 0 };
-      updateTileBuilding(tileIdx);
-      if (tile.type === 'legend') SFX.legend(); else SFX.buy();
-      addLog(`✅ ${p.name}: ${tile.name} ${getTheme().id === 'pokemon' ? '포획' : '매입'}! (${formatGold(tile.price)})`, 'text-emerald-300');
-      updateHUD();
-    }
-
-    function upgradeTile(pIdx, tileIdx) {
-      const p = players[pIdx];
-      const tile = getTheme().tiles[tileIdx];
-      const own = ownership[tileIdx];
-      const cost = calcUpgradeCost(tileIdx);
-      p.gold -= cost;
-      own.tier++;
-      updateTileBuilding(tileIdx);
-      const isMega = tile.type === 'legend' || own.tier >= 3;
-      if (isMega) SFX.legend(); else SFX.evolve();
-      const nextName = tile.type === 'legend'
-        ? tile.awakeName
-        : (getTheme().id === 'pokemon' ? tile.stages[own.tier] : getTheme().tierNames[own.tier]);
-      addLog(`✨ ${p.name}: ${tile.name} → ${nextName}!`, isMega ? 'text-amber-300 font-bold' : 'text-sky-300');
-      updateHUD();
-    }
-
-    function checkBankruptcy() {
-      const bankruptIdx = players.findIndex(p => p.gold < 0);
-      if (bankruptIdx !== -1) {
-        gameActive = false;
-        const winner = players[1 - bankruptIdx];
-        SFX.win();
-        document.getElementById('winner-title').textContent = `🏆 ${winner.name} 승리!`;
-        document.getElementById('winner-desc').textContent = `${players[bankruptIdx].name}이(가) 파산했습니다.\n최종 보유 골드: ${formatGold(winner.gold)}`;
-        document.getElementById('gameover-modal').classList.remove('hidden');
-        return true;
-      }
-      return false;
-    }
-
-    function finishTurn(extraRoll) {
-      if (!gameActive) return;
-      if (extraRoll) {
-        addLog(`🔥 ${players[currentTurn].name}: 더블 보너스로 한 번 더 굴립니다!`, 'text-amber-300 font-bold');
-        isBusy = false;
-        updateHUD();
-        if (players[currentTurn].isAI) setTimeout(executeTurnRoll, 850);
-        return;
-      }
-      currentTurn = (currentTurn + 1) % 2;
-      doublesStreak = 0;
-      beginCurrentTurn();
-    }
-
-    // Initialize Board & Start Loop
     buildBoard();
-    window.onload = function () { animate(); };
+    startPlayerTurn();
+
+    (function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    })();
   </script>
 </body>
 </html>
