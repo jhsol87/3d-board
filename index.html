@@ -157,7 +157,8 @@
   <script src="./js/voxel-models-landmarks.js?v=5"></script>
   <script src="./js/voxel-models-legendaries.js?v=5"></script>
   <script src="./js/voxel-models-pokemon.js?v=5"></script>
-  <script src="./js/voxel-models-props.js?v=5"></script>
+  <script src="./js/voxel-models-props.js?v=6"></script>
+  <script src="./js/flags.js?v=6"></script>
   <script src="./js/vox-manifest.js?v=5"></script>
   <script src="./js/vox-loader.js?v=5"></script>
 </head>
@@ -254,8 +255,12 @@
       return tier < 3 ? names[tier] : '메가' + names[2];
     }
 
-    const WORLD_CITIES = ['서울', '베이징', '홍콩', '방콕', '싱가포르', '시드니', '두바이', '카이로', '이스탄불', '아테네',
-      '로마', '마드리드', '베를린', '암스테르담', '모스크바', '토론토', '샌프란시스코', '멕시코시티', '리우', '부에노스아이레스'];
+    const WORLD_CITIES = [
+      '서울', '베이징', '도쿄',   '방콕', '싱가포르', '시드니',      // 동아시아 / 동남아·오세아니아
+      '두바이', '카이로', '이스탄불',   '아테네', '로마', '마드리드',  // 중동 / 남유럽
+      '암스테르담', '베를린', '모스크바',   '취리히', '파리', '런던',  // 북·동유럽 / 서유럽
+      '멕시코시티', '리우', '부에노스아이레스',   '토론토', '샌프란시스코', '뉴욕' // 중남미 / 북미
+    ];
 
     const THEMES = {
       pokemon: {
@@ -421,7 +426,7 @@
     function createTilesData(themeKey) {
       const cfg = THEMES[themeKey];
       const list = [];
-      let pIdx = 0;
+      let pIdx = 0, cIdx = 0;
       for (let i = 0; i < TILE_COUNT; i++) {
         const isCorner = i % 8 === 0;
         const isLab = i % 8 === 4;
@@ -437,11 +442,10 @@
         if (isCorner) { name = cfg.corners[i]; price = 0; toll = 0; }
         else if (isLab) { name = cfg.labName; price = 0; toll = 0; }
         else if (legInfo && themeKey === 'pokemon') { name = legInfo.label; price = legInfo.price; toll = legInfo.toll; }
-        else if (legInfo) { name = legInfo.label; }
-        else { name = themeKey === 'pokemon' ? stageName(pokeKey, 0) : WORLD_CITIES[pIdx - 1]; }
+        else { name = themeKey === 'pokemon' ? stageName(pokeKey, 0) : WORLD_CITIES[cIdx++]; }
 
         list.push({
-          index: i, name, groupIdx, colorHex,
+          index: i, name, baseName: name, groupIdx, colorHex,
           isCorner, isLab, isLegendary: themeKey === 'pokemon' && Boolean(legInfo),
           legKey: legInfo?.key || null, awakenedName: legInfo?.awakened || null,
           pokeKey, price, toll, ownerId: null, tier: 0, awakened: false
@@ -469,19 +473,17 @@
       // 세계여행: 미소유는 빈 칸, 소유하면 국기 + tier만큼 건물 적층
       if (tile.ownerId === null) return null;
       const group = new THREE.Group();
-      const ownerColor = '#' + PLAYER_COLORS[tile.ownerId].toString(16).padStart(6, '0');
-      const colors = [ownerColor, '#ffffff', ownerColor];
-      const flag = window.VoxelBuilder.createVoxelFlagGroup(colors, { poleHeight: tile.isLegendary ? 1.75 : 1.35, cellSize: 0.08 });
-      flag.position.set(-0.55, 0.18, -0.55);
+      const color = PLAYER_COLORS[tile.ownerId];
+      const hex = '#' + color.toString(16).padStart(6, '0');
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 1.4), new THREE.MeshStandardMaterial({ color }));
+      plate.position.y = 0.19;
+      const def = L[['house', 'building', 'hotel', 'landmark'][tile.tier]];
+      const house = build(def.tint ? { ...def, palette: [hex, '#f8fafc', '#1e293b'] } : def);
+      house.position.set(0.18, 0.2, -0.22);
+      const flag = window.makeCityFlag(tile.baseName);
+      flag.position.set(-0.6, 0.18, -0.5);
       flagGroups.push(flag);
-      group.add(flag);
-      [['house', -0.38, 0.36], ['building', 0.36, 0.36], ['hotel', 0.38, -0.34], ['landmark', -0.08, -0.4]]
-        .slice(0, tile.tier + 1)
-        .forEach(([key, x, z]) => {
-          const mesh = build(L[key]);
-          mesh.position.x = x; mesh.position.z = z;
-          group.add(mesh);
-        });
+      group.add(plate, house, flag);
       return group;
     }
 
@@ -597,7 +599,7 @@
         const card = document.createElement('div');
         card.className = 'p-card' + (idx === activeIdx && state.phase !== 'NEW_GAME_SETUP' ? ' active' : '');
         card.innerHTML = `
-          <div class="p-head"><strong>${p.name}</strong><span>${p.isBot ? 'AI' : '인간'}</span></div>
+          <div class="p-head"><strong>${p.name}</strong><span>${p.out ? '파산' : p.isBot ? 'AI' : '인간'}</span></div>
           <div class="p-gold">${p.gold.toLocaleString()}G</div>
           <div class="p-meta">위치 #${p.pos} · 구역 ${owned.length}${state.theme === 'pokemon' ? ` · 전설 ${legCount}` : ''}${p.pendingFlight ? ' · 비행대기' : ''}</div>
         `;
@@ -701,7 +703,9 @@
       setFlightHighlight(false);
       if (!grantExtraTurn) {
         state.doublesStreak = 0;
-        state.turn = (state.turn + 1) % state.players.length;
+      }
+      if (!grantExtraTurn || currentPlayer().out) {
+        do state.turn = (state.turn + 1) % state.players.length; while (currentPlayer().out);
       }
       startPlayerTurn();
     }
@@ -762,10 +766,7 @@
       if (targetIdx === CORNER_FLIGHT) { p.pendingFlight = true; logEvent(`${p.name}님 [${tile.name}] 도착 — 다음 턴 목적지 선택`); finishTurn(false); return; }
       if (targetIdx === CORNER_LOCK) { p.jailTurns = 3; logEvent(`${p.name}님 [${tile.name}] 감금`); finishTurn(false); return; }
       if (tile.isLab) {
-        const delta = (Math.random() < 0.5 ? -1 : 1) * 200;
-        p.gold = Math.max(0, p.gold + delta);
-        logEvent(`${p.name}님 [${tile.name}]: ${delta >= 0 ? '+' : ''}${delta}G`);
-        finishTurn(grantExtraTurn); return;
+        drawCard(p, tile, grantExtraTurn); return;
       }
       if (!tile.isCorner && tile.ownerId !== null && tile.ownerId !== p.id) {
         const owner = state.players[tile.ownerId];
@@ -774,6 +775,7 @@
         const paid = Math.min(p.gold, fee);
         p.gold -= paid; owner.gold += paid;
         logEvent(`${p.name} → ${owner.name} 통행료 ${paid}G (${tile.name})`);
+        if (p.gold <= 0) { bankrupt(p); return; }
       }
       const action = getAction(p, tile);
       if (action && p.isBot) action.run();
@@ -875,21 +877,61 @@
 
     let pendingChoice = null;
     function closeAction() { pendingChoice = null; document.getElementById('action-backdrop').style.display = 'none'; }
-    function askAction(tile, action, extra) {
-      state.phase = 'DECIDE'; pendingChoice = { action, extra };
-      document.getElementById('action-title').textContent = `${tile.name} ${action.title}`;
-      document.getElementById('action-desc').textContent = `비용 ${action.cost}G, 보유 ${currentPlayer().gold}G`;
-      document.getElementById('action-ok').textContent = action.title;
+    function openModal(title, desc, okText, passText, onAnswer) {
+      pendingChoice = onAnswer;
+      document.getElementById('action-title').textContent = title;
+      document.getElementById('action-desc').textContent = desc;
+      document.getElementById('action-ok').textContent = okText;
+      const pass = document.getElementById('action-pass');
+      pass.textContent = passText || ''; pass.style.display = passText ? '' : 'none';
       document.getElementById('action-backdrop').style.display = 'flex';
+    }
+    function askAction(tile, action, extra) {
+      state.phase = 'DECIDE';
+      openModal(`${tile.name} ${action.title}`, `비용 ${action.cost}G, 보유 ${currentPlayer().gold}G`, action.title, '넘어가기',
+        yes => { if (yes) action.run(); finishTurn(extra); });
       syncUI();
     }
     function answerAction(yes) {
-      if (!pendingChoice) return;
-      const { action, extra } = pendingChoice;
-      closeAction();
-      if (yes) action.run();
-      finishTurn(extra);
+      const done = pendingChoice;
+      if (!done) return;
+      closeAction(); done(yes);
     }
+
+    const CARDS = {
+      pokemon: [['포켓몬 도감 완성 보상', 300], ['체육관 승리 상금', 200], ['나무열매를 팔았다', 100],
+        ['로켓단에게 털렸다', -200], ['몬스터볼 구입', -100], ['자전거 수리비', -150]],
+      world: [['복권 당첨', 300], ['여행 사진 공모전 입상', 200], ['환급금 도착', 100],
+        ['소매치기를 당했다', -200], ['수하물 초과 요금', -100], ['병원비 지출', -150]]
+    };
+    function drawCard(p, tile, extra) {
+      const pool = CARDS[state.theme];
+      const [text, delta] = pool[Math.floor(Math.random() * pool.length)];
+      p.gold = Math.max(0, p.gold + delta);
+      logEvent(`${p.name}님 [${tile.name}] ${text} ${delta > 0 ? '+' : ''}${delta}G`);
+      state.phase = 'CARD';
+      openModal(`${tile.name} 카드`, `${p.name}: ${text} (${delta > 0 ? '+' : ''}${delta}G)`, '확인', null,
+        () => { clearBotTimer(); if (p.gold <= 0) bankrupt(p); else finishTurn(extra); });
+      syncUI();
+      if (p.isBot) botTimer = setTimeout(() => answerAction(true), 1800);
+    }
+
+    function bankrupt(p) {
+      p.out = true; p.gold = 0; p.pendingFlight = false;
+      playerMeshes[p.id].visible = false;
+      for (const t of state.tiles.filter(t => t.ownerId === p.id)) {
+        t.ownerId = null; t.tier = 0; t.awakened = false; t.name = t.baseName;
+        refreshTileModelOnly(t);
+      }
+      logEvent(`${p.name}님 파산! 보유 구역은 다시 비워집니다`);
+      const alive = state.players.filter(x => !x.out);
+      if (alive.length > 1) { finishTurn(false); return; }
+      state.phase = 'GAME_OVER';
+      openModal(`${alive[0].name} 우승!`, `남은 자산 ${alive[0].gold}G`, '새 게임', null,
+        () => document.getElementById('btn-new-game').click());
+      syncUI();
+    }
+
     document.getElementById('action-ok').addEventListener('click', () => answerAction(true));
     document.getElementById('action-pass').addEventListener('click', () => answerAction(false));
 
@@ -992,12 +1034,12 @@
 
       const t = now * 0.005;
       for (const fg of flagGroups) {
-        const holder = fg.userData.flagGroup;
-        if (!holder) continue;
-        for (const blk of holder.children) {
-          const c = blk.userData.flagCol || 0;
-          blk.position.z = Math.sin(t - c * 0.55) * (0.04 + c * 0.014);
+        const pos = fg.userData.cloth.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const k = (pos.getX(i) + 0.36) / 0.72;
+          pos.setZ(i, Math.sin(t - k * 5) * 0.07 * k);
         }
+        pos.needsUpdate = true;
       }
 
       controls.update();
