@@ -187,26 +187,35 @@
   </div>
 
   <div id="modal-backdrop">
-    <div class="modal-card">
-      <h2>새 게임</h2>
-      <label class="field">
-        테마
-        <select id="setup-theme">
-          <option value="world">세계여행</option>
-          <option value="pokemon">포켓몬스터</option>
-        </select>
-      </label>
-      <label class="field">
-        대전 모드
-        <select id="setup-mode">
-          <option value="solo_ai">1인 + AI 봇 3명</option>
-          <option value="duo_ai">2인 + AI 봇 2명</option>
-          <option value="pass_play">로컬 대전 (봇 없음)</option>
-        </select>
-      </label>
-      <button id="btn-start-game">게임 시작</button>
-    </div>
+  <div class="modal-card">
+    <h2>새 게임</h2>
+    <label class="field">
+      테마 (시작 후 변경 불가)
+      <select id="setup-theme">
+        <option value="world">세계여행</option>
+        <option value="pokemon">포켓몬스터</option>
+      </select>
+    </label>
+    <label class="field">
+      총 인원
+      <select id="setup-total">
+        <option value="2">2인</option>
+        <option value="3">3인</option>
+        <option value="4" selected>4인</option>
+      </select>
+    </label>
+    <label class="field">
+      AI 봇 수
+      <select id="setup-bots">
+        <option value="0">0명 (전원 인간)</option>
+        <option value="1">1명</option>
+        <option value="2">2명</option>
+        <option value="3" selected>3명</option>
+      </select>
+    </label>
+    <button id="btn-start-game">게임 시작</button>
   </div>
+</div>
 
   <script>
     const TILE_COUNT = 32;
