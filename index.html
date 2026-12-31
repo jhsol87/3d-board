@@ -39,7 +39,7 @@
     .panel {
       pointer-events: auto;
       background: var(--panel);
-      backdrop-filter: blur(8px);
+      
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 10px 14px;
@@ -150,10 +150,25 @@
       font-size: 14px;
     }
     .dice-readout { font-size: 13px; color: #fde68a; font-weight: 700; }
+    #hud { display: block; inset: 0; }
+    #status-panel, #log-box, #menu { position: absolute; pointer-events: auto; }
+    #status-panel { top: 12px; left: 12px; width: 220px; }
+    #status-text { font-size: 13px; font-weight: 700; margin-top: 6px; }
+    #players-bar { grid-template-columns: 1fr; min-width: 0; }
+    #log-box { left: 12px; bottom: 12px; width: 260px; max-height: 24vh; }
+    #menu { top: 12px; right: 12px; display: flex; gap: 8px; }
+    #controls { left: auto; right: 24px; bottom: 24px; transform: none; flex-direction: column; align-items: center; }
+    #btn-roll { width: 136px; height: 136px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c 70%);
+      border: 8px solid #facc15; box-shadow: 0 10px 0 #7f1d1d, 0 16px 28px rgba(0,0,0,.5); }
+    #btn-roll b { display: block; font-size: 30px; }
+    #btn-roll:active:not(:disabled) { transform: translateY(8px); box-shadow: 0 2px 0 #7f1d1d; }
+    #btn-roll:disabled { filter: grayscale(.8); }
+    #banner { display: none; position: fixed; top: 22%; left: 50%; transform: translateX(-50%); z-index: 25; pointer-events: none;
+      white-space: nowrap; font-size: 44px; font-weight: 900; padding: 14px 34px; border-radius: 18px; background: #facc15; color: #7f1d1d; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="./js/voxel-builder.js?v=5"></script>
+  <script src="./js/voxel-builder.js?v=8"></script>
   <script src="./js/voxel-models-landmarks.js?v=5"></script>
   <script src="./js/voxel-models-legendaries.js?v=5"></script>
   <script src="./js/voxel-models-pokemon.js?v=5"></script>
@@ -164,29 +179,22 @@
 </head>
 <body>
   <div id="hud">
-    <div class="panel">
-      <div class="row">
-        <span class="badge" id="theme-badge">테마 미선택</span>
-        <span id="status-text" style="font-size:13px;font-weight:700;">새 게임 대기 중</span>
-        <span class="dice-readout" id="dice-text"></span>
-      </div>
+    <div class="panel" id="status-panel">
+      <div class="row"><span class="badge" id="theme-badge">테마 미선택</span><span class="dice-readout" id="dice-text"></span></div>
+      <div id="status-text">새 게임 대기 중</div>
       <div id="players-bar"></div>
-      <div class="row" style="margin-top:8px;">
-        <button class="secondary" id="btn-new-game">새 게임</button>
-        <button class="secondary" id="btn-pay-escape" style="display:none;">탈출 벌금 200G</button>
-        <span id="debug-badge" class="badge" style="display:none;background:rgba(245,158,11,0.18);color:#fcd34d;">
-          DEBUG: Alt+1 공중날기 / Alt+2 잠만보 / Alt+3 전설
-        </span>
-      </div>
+      <span id="debug-badge" class="badge" style="display:none;">DEBUG: Alt+1 비행 / Alt+2 감금 / Alt+3</span>
     </div>
+    <div id="menu"><button class="secondary" id="btn-new-game">새 게임</button><button class="secondary" id="btn-end">게임 종료</button></div>
     <div class="panel" id="log-box"></div>
   </div>
+  <div id="banner"></div>
 
   <div id="flight-banner">공중날기 / 세계여행 티켓 활성: 이동할 보드 타일을 클릭하세요</div>
 
   <div id="controls">
-    <button id="btn-roll" disabled>주사위 굴리기</button>
     <button class="secondary" id="btn-cancel-flight" style="display:none;">비행 취소</button>
+    <button id="btn-roll" disabled><b>발사!</b><small>주사위</small></button>
   </div>
 
   <div id="action-backdrop" style="position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;padding-bottom:90px;background:rgba(2,6,23,.35);">
@@ -307,7 +315,7 @@
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = false;
     document.body.appendChild(renderer.domElement);
 
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -643,7 +651,6 @@
         document.getElementById('status-text').textContent = '새 게임 대기 중';
         document.getElementById('btn-roll').disabled = true;
         document.getElementById('btn-cancel-flight').style.display = 'none';
-        document.getElementById('btn-pay-escape').style.display = 'none';
         return;
       }
 
@@ -654,7 +661,6 @@
       document.getElementById('status-text').textContent = `${p.name}${p.isBot ? ' (AI)' : ''} 턴 | ${tile.name} (#${p.pos})`;
       document.getElementById('btn-roll').disabled = state.phase !== 'IDLE' || p.isBot;
       document.getElementById('btn-cancel-flight').style.display = flightMode ? 'inline-block' : 'none';
-      document.getElementById('btn-pay-escape').style.display = 'none';
 
     }
 
@@ -871,6 +877,7 @@
       document.getElementById('dice-text').textContent = '';
       throwDice([d1, d2], () => {
         document.getElementById('dice-text').textContent = `주사위: ${d1} + ${d2}${isDouble ? ' (더블)' : ''}`;
+        if (isDouble) showBanner(p.jailTurns > 0 ? '더블! 탈출' : state.doublesStreak >= 2 ? '더블 3번! 감금' : '더블! 한 번 더');
         moveByDice(p, d1, d2, isDouble);
       });
     }
@@ -928,7 +935,14 @@
       if (p.isBot) { if (p.gold - cost >= 600) run(); return false; }
       state.phase = 'DECIDE';
       openModal(`${tile.name} 인수하기`, `통행료를 냈어요. 인수 비용 ${cost}G, 보유 ${p.gold}G`, '인수하기', '넘어가기',
-        yes => { if (yes) run(); finishTurn(extra); });
+        yes => {
+          if (yes) {
+            run();
+            const up = getAction(p, tile);
+            if (up) { askAction(tile, up, extra); return; }
+          }
+          finishTurn(extra);
+        });
       syncUI();
       return true;
     }
@@ -1053,26 +1067,28 @@
 
     document.getElementById('btn-start-game').addEventListener('click', async () => {
       await window.VoxLoader.ready;
+      gameStarted = true;
       clearBotTimer(); activeFlightAnim = null; activeDiceAnim = null; closeAction(); dice.forEach(d => d.visible = false);
       const theme = document.getElementById('setup-theme').value;
       state.theme = theme; state.turn = 0; state.doublesStreak = 0;
       state.players = buildPlayers(Number(totalSelect.value), Number(botSelect.value));
       document.getElementById('modal-backdrop').style.display = 'none';
+      document.getElementById('log-box').textContent = '';
+      document.getElementById('dice-text').textContent = '';
+      renderer.renderLists.dispose();
       rebuildBoard();
+      renderer.render(scene, camera);
+      logEvent(`메모리 점검: 도형 ${renderer.info.memory.geometries}, 텍스처 ${renderer.info.memory.textures}`);
       logEvent(`새 게임 시작: ${THEMES[theme].label}`);
       startPlayerTurn();
     });
 
+    let gameStarted = false;
     document.getElementById('btn-new-game').addEventListener('click', () => {
+      // 한 판이라도 했으면 페이지를 새로 열어 메모리·GPU를 완전히 비움
+      if (gameStarted) { location.reload(); return; }
       clearBotTimer(); activeFlightAnim = null; activeDiceAnim = null; closeAction(); dice.forEach(d => d.visible = false); state.phase = 'NEW_GAME_SETUP';
       setFlightHighlight(false); document.getElementById('modal-backdrop').style.display = 'flex'; syncUI();
-    });
-
-    document.getElementById('btn-pay-escape').addEventListener('click', () => {
-      const p = currentPlayer();
-      if (!p || p.isBot || p.jailTurns <= 0 || p.gold < ESCAPE_FINE_G) return;
-      p.gold -= ESCAPE_FINE_G; p.jailTurns = 0;
-      logEvent(`${p.name}님 탈출 벌금 ${ESCAPE_FINE_G}G 지불`); syncUI();
     });
 
     document.getElementById('btn-cancel-flight').addEventListener('click', () => {
@@ -1082,6 +1098,35 @@
     });
 
     document.getElementById('btn-roll').addEventListener('click', rollDice);
+
+    let bannerTimer = null;
+    function showBanner(text) {
+      const el = document.getElementById('banner');
+      el.textContent = text; el.style.display = 'block';
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => { el.style.display = 'none'; }, 1600);
+    }
+
+    // 두 번 눌러야 종료: 총자산 순위를 보여줌
+    let endArmed = null;
+    const endButton = document.getElementById('btn-end');
+    endButton.addEventListener('click', () => {
+      if (state.phase === 'NEW_GAME_SETUP' || state.phase === 'GAME_OVER') return;
+      if (!endArmed) {
+        endButton.textContent = '한 번 더 누르면 종료';
+        endArmed = setTimeout(() => { endArmed = null; endButton.textContent = '게임 종료'; }, 3000);
+        return;
+      }
+      clearTimeout(endArmed); endArmed = null; endButton.textContent = '게임 종료';
+      clearBotTimer(); activeFlightAnim = null; activeDiceAnim = null; closeAction(); setFlightHighlight(false);
+      state.phase = 'GAME_OVER';
+      const ranking = state.players.filter(p => !p.out)
+        .map(p => ({ name: p.name, total: state.tiles.filter(t => t.ownerId === p.id).reduce((sum, t) => sum + invested(t), p.gold) }))
+        .sort((a, b) => b.total - a.total);
+      openModal(`${ranking[0].name} 우승!`, ranking.map((r, i) => `${i + 1}위 ${r.name} ${r.total}G`).join(', '), '새 게임', null,
+        () => document.getElementById('btn-new-game').click());
+      syncUI();
+    });
 
     window.addEventListener('keydown', (e) => {
       if (!state.debug || state.phase === 'NEW_GAME_SETUP' || !e.altKey) return;
@@ -1098,8 +1143,18 @@
 
     syncUI();
 
+    let lastFrame = -100, frames = 0, statAt = 0;
     (function animate(now) {
       requestAnimationFrame(animate);
+      if (now - lastFrame < 32) return; // 약 30fps (발열로 점점 느려지는 것 방지)
+      lastFrame = now;
+      frames += 1;
+      if (location.hash === '#perf' && now - statAt >= 2000) {
+        const i = renderer.info;
+        document.getElementById('dice-text').textContent =
+          `fps ${Math.round(frames * 1000 / (now - statAt))} / 그리기 ${i.render.calls} / 도형 ${i.memory.geometries} / 텍스처 ${i.memory.textures}`;
+        statAt = now; frames = 0;
+      }
       if (activeFlightAnim) activeFlightAnim(now);
       if (activeDiceAnim) activeDiceAnim(now);
       if (dioramaGroup.children[1]) dioramaGroup.children[1].rotation.y += 0.008;
