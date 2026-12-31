@@ -6,13 +6,13 @@ window.VOXEL_POKEMON = window.VOXEL_POKEMON || {};
     ['bulbasaur', '#22c55e', '#16a34a'], ['charmander', '#f97316', '#ef4444'],
     ['squirtle', '#38bdf8', '#92400e'], ['pikachu', '#facc15', '#ef4444'],
     ['gastly', '#581c87', '#a855f7'], ['dratini', '#60a5fa', '#f8fafc'],
-    ['eevee', '#d97706', '#fef3c7'], ['machop', '#64748b', '#eab308'],
-    ['abra', '#eab308', '#78350f'], ['geodude', '#9ca3af', '#4b5563'],
-    ['onix', '#71717a', '#27272a'], ['magnemite', '#cbd5e1', '#ef4444'],
-    ['lapras', '#0284c7', '#fde68a'], ['snorlax_mini', '#1e3a8a', '#fef3c7'],
-    ['scizor', '#dc2626', '#facc15'], ['togepi', '#f8fafc', '#ef4444'],
+    ['ralts', '#f8fafc', '#22c55e'], ['treecko', '#4ade80', '#dc2626'],
+    ['abra', '#eab308', '#78350f'], ['torchic', '#fb923c', '#fde047'],
+    ['mudkip', '#38bdf8', '#fb923c'], ['bagon', '#60a5fa', '#dc2626'],
+    ['aron', '#cbd5e1', '#475569'], ['froakie', '#2563eb', '#f8fafc'],
+    ['chikorita', '#bef264', '#16a34a'], ['totodile', '#0ea5e9', '#ef4444'],
     ['larvitar', '#4d7c0f', '#dc2626'], ['beldum', '#2563eb', '#e2e8f0'],
-    ['gible', '#1d4ed8', '#ef4444'], ['riolu', '#0ea5e9', '#1e293b']
+    ['gible', '#1d4ed8', '#ef4444'], ['litwick', '#ede9fe', '#7c3aed']
   ];
 
   for (const [key, main, sub] of LINES) {
