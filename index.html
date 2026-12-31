@@ -153,13 +153,13 @@
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="./js/voxel-builder.js?v=3"></script>
-  <script src="./js/voxel-models-landmarks.js?v=3"></script>
-  <script src="./js/voxel-models-legendaries.js?v=3"></script>
-  <script src="./js/voxel-models-pokemon.js?v=3"></script>
-  <script src="./js/voxel-models-props.js?v=3"></script>
-  <script src="./js/vox-manifest.js?v=3"></script>
-  <script src="./js/vox-loader.js?v=3"></script>
+  <script src="./js/voxel-builder.js?v=4"></script>
+  <script src="./js/voxel-models-landmarks.js?v=4"></script>
+  <script src="./js/voxel-models-legendaries.js?v=4"></script>
+  <script src="./js/voxel-models-pokemon.js?v=4"></script>
+  <script src="./js/voxel-models-props.js?v=4"></script>
+  <script src="./js/vox-manifest.js?v=4"></script>
+  <script src="./js/vox-loader.js?v=4"></script>
 </head>
 <body>
   <div id="hud">
@@ -238,18 +238,21 @@
     const PLAYER_COLORS = [0xf97316, 0x22c55e, 0xeab308, 0xec4899];
     const TOLL_MULT = [1, 1.45, 1.9, 2.35]; // tier 0~3 공통 통행료 배율
 
-    const POKEMON_KEYS = [
-      'bulbasaur','charmander','squirtle','pikachu','gastly','dratini','eevee','machop',
-      'abra','geodude','onix','magnemite','lapras','snorlax_mini','scizor','togepi',
-      'larvitar','beldum','gible','riolu'
-    ];
-
-    const POKEMON_NAMES = {
-      bulbasaur: '이상해씨', charmander: '파이리', squirtle: '꼬부기', pikachu: '피카츄', gastly: '고오스',
-      dratini: '미뇽', eevee: '이브이', machop: '알통몬', abra: '캐이시', geodude: '꼬마돌',
-      onix: '롱스톤', magnemite: '코일', lapras: '라프라스', snorlax_mini: '잠만보', scizor: '핫삼',
-      togepi: '토게피', larvitar: '애버라스', beldum: '메탕', gible: '딥상어동', riolu: '리오르'
+    // tier 0~3 이름: 1단계 → 2단계 → 3단계 → 메가
+    const POKEMON_LINES = {
+      bulbasaur: '이상해씨 이상해풀 이상해꽃', charmander: '파이리 리자드 리자몽', squirtle: '꼬부기 어니부기 거북왕',
+      pikachu: '피츄 피카츄 라이츄', gastly: '고오스 고우스트 팬텀', dratini: '미뇽 신뇽 망나뇽',
+      ralts: '랄토스 킬리아 가디안', abra: '캐이시 윤겔라 후딘', treecko: '나무지기 나무돌이 나무킹',
+      torchic: '아차모 영치코 번치코', mudkip: '물짱이 늪짱이 대짱이', bagon: '아공이 쉘곤 보만다',
+      aron: '가보리 갱도라 보스로라', froakie: '개구마르 개굴반장 개굴닌자', chikorita: '치코리타 베이리프 메가니움',
+      totodile: '리아코 엘리게이 장크로다일', litwick: '불켜미 램프라 샹델라', larvitar: '애버라스 데기라스 마기라스',
+      beldum: '메탕 메탕구 메타그로스', gible: '딥상어동 한바이트 한카리아스'
     };
+    const POKEMON_KEYS = Object.keys(POKEMON_LINES);
+    function stageName(key, tier) {
+      const names = POKEMON_LINES[key].split(' ');
+      return tier < 3 ? names[tier] : '메가' + names[2];
+    }
 
     const THEMES = {
       pokemon: {
@@ -453,7 +456,7 @@
         if (isCorner) { name = cfg.corners[i]; price = 0; toll = 0; }
         else if (isLab) { name = cfg.labName; price = 0; toll = 0; }
         else if (legInfo) { name = legInfo.label; price = legInfo.price; toll = legInfo.toll; }
-        else if (themeKey === 'pokemon') { name = POKEMON_NAMES[pokeKey]; }
+        else if (themeKey === 'pokemon') { name = stageName(pokeKey, 0); }
 
         list.push({
           index: i, name, groupIdx, colorHex,
@@ -572,6 +575,12 @@
           if (n.geometry) n.geometry.dispose();
           if (n.material) n.material.dispose();
         });
+      }
+      if (state.theme === 'pokemon' && tile.pokeKey) {
+        tile.name = stageName(tile.pokeKey, tile.tier);
+        const label = group.children[1].children[0];
+        label.material.map.dispose();
+        label.material.map = makeLabelSprite(tile.name, tile.colorHex).material.map;
       }
       const next = buildTileModel(tile);
       if (next) group.add(next);
