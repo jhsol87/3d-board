@@ -158,19 +158,23 @@
     #log-box { left: 12px; bottom: 12px; width: 260px; max-height: 24vh; }
     #menu { top: 12px; right: 12px; display: flex; gap: 8px; }
     #controls { left: auto; right: 24px; bottom: 24px; transform: none; flex-direction: column; align-items: center; }
-    #btn-roll { width: 136px; height: 136px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c 70%);
-      border: 8px solid #facc15; box-shadow: 0 10px 0 #7f1d1d, 0 16px 28px rgba(0,0,0,.5); }
-    #btn-roll b { display: block; font-size: 30px; }
-    #btn-roll:active:not(:disabled) { transform: translateY(8px); box-shadow: 0 2px 0 #7f1d1d; }
-    #btn-roll:disabled { filter: grayscale(.8); }
     #banner { display: none; position: fixed; top: 22%; left: 50%; transform: translateX(-50%); z-index: 25; pointer-events: none;
       white-space: nowrap; font-size: 44px; font-weight: 900; padding: 14px 34px; border-radius: 18px; background: #facc15; color: #7f1d1d; }
-    #btn-roll { width: 150px; height: 150px; padding: 0; border: 0; position: relative; box-shadow: 0 12px 26px rgba(0,0,0,.55);
-      background: repeating-linear-gradient(45deg, #facc15 0 14px, #111827 14px 28px); }
-    #btn-roll span { position: absolute; inset: 20px; border-radius: 50%; border: 6px solid #334155;
-      background: radial-gradient(circle at 35% 28%, #fecaca, #ef4444 28%, #991b1b 78%); box-shadow: 0 12px 0 #5f0f0f; top: 12px; bottom: 28px; transition: transform .08s, box-shadow .08s; }
-    #btn-roll:active:not(:disabled) { transform: none; box-shadow: 0 12px 26px rgba(0,0,0,.55); }
-    #btn-roll:active:not(:disabled) span, #btn-roll.fired span { transform: translateY(10px); box-shadow: 0 2px 0 #5f0f0f; }
+    #btn-roll { width: 144px; height: 144px; padding: 0; border-radius: 50%; border: 6px solid #f8fafc;
+      background: radial-gradient(circle at 35% 30%, #34d399, #047857 75%); box-shadow: 0 8px 0 #064e3b, 0 14px 26px rgba(0,0,0,.5); }
+    #btn-roll:not(:disabled) svg { animation: wiggle 1.4s ease-in-out infinite; }
+    #btn-roll:active:not(:disabled), #btn-roll.fired { transform: translateY(6px); box-shadow: 0 2px 0 #064e3b; }
+    #btn-roll:disabled { filter: grayscale(.8); }
+    @keyframes wiggle { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-9deg); } 86% { transform: rotate(9deg); } 94% { transform: rotate(-4deg); } }
+    #card-stage { display: none; position: relative; height: 250px; perspective: 900px; }
+    .deck, #card { position: absolute; left: 50%; bottom: 8px; width: 160px; height: 220px; margin-left: -80px; border-radius: 14px; }
+    .deck { background: #92400e; border: 4px solid #fde68a; box-shadow: 4px 4px 0 #b45309, 8px 8px 0 #78350f; }
+    #card { transform-style: preserve-3d; animation: draw 1.3s ease-in-out forwards; }
+    #card div { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+      display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding: 12px; text-align: center; }
+    #card .back { background: #b45309; border: 4px solid #fde68a; font-size: 64px; }
+    #card .front { background: #fffbeb; color: #0f172a; border: 4px solid #f59e0b; transform: rotateY(180deg); font-weight: 800; }
+    @keyframes draw { 0% { transform: translateY(0) rotateY(0); } 45% { transform: translateY(-34px) rotateY(0) scale(1.08); } 100% { transform: translateY(-20px) rotateY(180deg); } }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -179,7 +183,7 @@
   <script src="./js/voxel-models-legendaries.js?v=5"></script>
   <script src="./js/voxel-models-pokemon.js?v=5"></script>
   <script src="./js/voxel-models-props.js?v=7"></script>
-  <script src="./js/flags.js?v=6"></script>
+  <script src="./js/flags.js?v=9"></script>
   <script src="./js/vox-manifest.js?v=5"></script>
   <script src="./js/vox-loader.js?v=5"></script>
 </head>
@@ -200,13 +204,14 @@
 
   <div id="controls">
     <button class="secondary" id="btn-cancel-flight" style="display:none;">비행 취소</button>
-    <button id="btn-roll" disabled aria-label="주사위 던지기"><span></span></button>
+    <button id="btn-roll" disabled aria-label="주사위 던지기"><svg viewBox="0 0 120 100" width="112" aria-hidden="true"><g transform="translate(8 34) rotate(-14 23 23)"><rect width="46" height="46" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="#0f172a"/><circle cx="23" cy="23" r="4.5" fill="#0f172a"/><circle cx="34" cy="34" r="4.5" fill="#0f172a"/></g><g transform="translate(64 14) rotate(16 23 23)"><rect width="46" height="46" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="#0f172a"/><circle cx="34" cy="12" r="4.5" fill="#0f172a"/><circle cx="12" cy="34" r="4.5" fill="#0f172a"/><circle cx="34" cy="34" r="4.5" fill="#0f172a"/><circle cx="23" cy="23" r="4.5" fill="#0f172a"/></g></svg></button>
   </div>
 
   <div id="action-backdrop" style="position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;padding-bottom:90px;background:rgba(2,6,23,.35);">
     <div class="modal-card">
       <h2 id="action-title"></h2>
       <p id="action-desc"></p>
+      <div id="card-stage"><div class="deck"></div><div id="card"><div class="back"></div><div class="front"></div></div></div>
       <div id="action-list" style="display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto;"></div>
       <button id="action-ok"></button>
       <button class="secondary" id="action-pass">넘어가기</button>
@@ -279,11 +284,12 @@
       return tier < 3 ? names[tier] : '메가' + names[2];
     }
 
+    // 부루마불 말판 순서 (탈것 칸 제외)
     const WORLD_CITIES = [
-      '서울', '베이징', '도쿄',   '방콕', '싱가포르', '시드니',      // 동아시아 / 동남아·오세아니아
-      '두바이', '카이로', '이스탄불',   '아테네', '로마', '마드리드',  // 중동 / 남유럽
-      '암스테르담', '베를린', '모스크바',   '취리히', '파리', '런던',  // 북·동유럽 / 서유럽
-      '멕시코시티', '리우', '부에노스아이레스',   '토론토', '샌프란시스코', '뉴욕' // 중남미 / 북미
+      '타이베이', '베이징', '마닐라', '제주', '싱가포르', '카이로',
+      '이스탄불', '아테네', '코펜하겐', '스톡홀름', '베른', '베를린',
+      '몬트리올', '부에노스아이레스', '상파울루', '시드니', '리스본', '마드리드',
+      '도쿄', '파리', '로마', '런던', '뉴욕', '서울'
     ];
 
     const THEMES = {
@@ -1045,7 +1051,10 @@
     }
 
     let pendingChoice = null;
-    function closeAction() { pendingChoice = null; document.getElementById('action-backdrop').style.display = 'none'; document.getElementById('action-list').textContent = ''; }
+    function closeAction() { pendingChoice = null; document.getElementById('action-backdrop').style.display = 'none'; document.getElementById('action-list').textContent = '';
+      document.getElementById('card-stage').style.display = 'none';
+      document.getElementById('action-desc').style.display = '';
+      document.getElementById('action-ok').style.visibility = ''; }
     function openModal(title, desc, okText, passText, onAnswer) {
       pendingChoice = onAnswer;
       document.getElementById('action-title').textContent = title;
@@ -1087,8 +1096,19 @@
             if (p.gold <= 0) bankrupt(p); else finishTurn(extra);
           });
         });
+      document.getElementById('action-desc').style.display = 'none';
+      const stage = document.getElementById('card-stage');
+      stage.style.display = 'block';
+      const card = document.getElementById('card');
+      card.querySelector('.back').textContent = state.theme === 'pokemon' ? '🔬' : '🔑';
+      card.querySelector('.front').textContent = `${p.name}: ${text} ${delta > 0 ? '+' : ''}${delta}G`;
+      card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+      const ok = document.getElementById('action-ok');
+      ok.style.visibility = 'hidden';
+      const opened = pendingChoice;
+      setTimeout(() => { if (pendingChoice === opened) ok.style.visibility = ''; }, 1300);
       syncUI();
-      if (p.isBot) botTimer = setTimeout(() => answerAction(true), 1800);
+      if (p.isBot) botTimer = setTimeout(() => answerAction(true), 3000);
     }
 
     function releaseTile(t) {
