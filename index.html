@@ -157,6 +157,9 @@
   <script src="./js/voxel-models-landmarks.js"></script>
   <script src="./js/voxel-models-legendaries.js"></script>
   <script src="./js/voxel-models-pokemon.js"></script>
+  <script src="./js/voxel-models-props.js"></script>
+  <script src="./js/vox-manifest.js"></script>
+  <script src="./js/vox-loader.js"></script>
 </head>
 <body>
   <div id="hud">
@@ -225,6 +228,8 @@
     const CORNER_REST = 16;
     const CORNER_FLIGHT = 24;
     const BOT_DELAY_MS = 550;
+    const PLAYER_COLORS = [0xf97316, 0x22c55e, 0xeab308, 0xec4899];
+    const TOLL_MULT = [1, 1.45, 1.9, 2.35]; // tier 0~3 공통 통행료 배율
 
     const POKEMON_KEYS = [
       'bulbasaur','charmander','squirtle','pikachu','gastly','dratini','eevee','machop',
@@ -444,48 +449,38 @@
     }
 
     function buildTileModel(tile) {
-      const builder = window.VoxelBuilder;
-      const landmarks = window.VOXEL_LANDMARKS || {};
-      const legendaries = window.VOXEL_LEGENDARIES || {};
-      const pokemon = window.VOXEL_POKEMON || {};
+      const build = def => window.VoxelBuilder.buildHighResVoxelMesh(def);
+      const L = window.VOXEL_LANDMARKS;
 
       if (state.theme === 'pokemon') {
-        if (tile.index === 0) return builder?.buildHighResVoxelMesh(landmarks.start_town);
-        if (tile.index === CORNER_LOCK) return builder?.buildHighResVoxelMesh(landmarks.snorlax_block);
-        if (tile.index === CORNER_REST) return builder?.buildHighResVoxelMesh(landmarks.pokemon_center);
-        if (tile.index === CORNER_FLIGHT) return builder?.buildHighResVoxelMesh(landmarks.fly_beacon);
-        if (tile.isLab) return builder?.buildHighResVoxelMesh(landmarks.oak_lab);
+        const corner = { 0: L.start_town, [CORNER_LOCK]: L.snorlax_block, [CORNER_REST]: L.pokemon_center, [CORNER_FLIGHT]: L.fly_beacon }[tile.index];
+        if (corner) return build(corner);
+        if (tile.isLab) return build(L.oak_lab);
+        if (tile.ownerId === null) return build(tile.isLegendary ? L.master_ball : L.monster_ball);
         if (tile.isLegendary) {
-          const k = tile.awakened ? `${tile.legKey}_primal` : `${tile.legKey}_base`;
-          return builder?.buildHighResVoxelMesh(legendaries[k] || legendaries[`${tile.legKey}_mega`]);
+          const d = window.VOXEL_LEGENDARIES;
+          return build(tile.tier < 3 ? d[`${tile.legKey}_base`] : (d[`${tile.legKey}_primal`] || d[`${tile.legKey}_mega`]));
         }
-        if (tile.ownerId !== null && tile.pokeKey) {
-          const stage = tile.awakened ? 3 : Math.min(3, tile.tier);
-          return builder?.buildHighResVoxelMesh(pokemon[`${tile.pokeKey}_${stage}`]);
-        }
-      } else {
-        // 세계여행: 소유/전설 타일에 휘날리는 입체 국기 배치
-        if (tile.isLegendary || tile.ownerId !== null) {
-          const colors = (window.WORLD_FLAGS && (window.WORLD_FLAGS[tile.legKey] || window.WORLD_FLAGS.seoul)) || ['#0284c7', '#f8fafc', '#ef4444'];
-          const flag = builder?.createVoxelFlagGroup(colors, { poleHeight: tile.isLegendary ? 1.75 : 1.25 });
-          if (flag) {
-            flag.position.y = 0.18;
-            flagGroups.push(flag);
-            return flag;
-          }
-        }
+        return build(window.VOXEL_POKEMON[`${tile.pokeKey}_${tile.tier}`]);
       }
 
-      if (tile.tier > 0) {
-        const h = 0.35 + tile.tier * 0.25;
-        const m = new THREE.Mesh(
-          new THREE.BoxGeometry(0.62, h, 0.62),
-          new THREE.MeshStandardMaterial({ color: tile.awakened ? 0xf59e0b : tile.colorHex })
-        );
-        m.position.y = 0.2 + h / 2;
-        return m;
-      }
-      return null;
+      // 세계여행: 미소유는 빈 칸, 소유하면 국기 + tier만큼 건물 적층
+      if (tile.ownerId === null) return null;
+      const group = new THREE.Group();
+      const ownerColor = '#' + PLAYER_COLORS[tile.ownerId].toString(16).padStart(6, '0');
+      const colors = window.WORLD_FLAGS[tile.legKey] || [ownerColor, '#ffffff', ownerColor];
+      const flag = window.VoxelBuilder.createVoxelFlagGroup(colors, { poleHeight: tile.isLegendary ? 1.75 : 1.35, cellSize: 0.08 });
+      flag.position.set(-0.55, 0.18, -0.55);
+      flagGroups.push(flag);
+      group.add(flag);
+      [['house', -0.38, 0.36], ['building', 0.36, 0.36], ['hotel', 0.38, -0.34], ['landmark', -0.08, -0.4]]
+        .slice(0, tile.tier + 1)
+        .forEach(([key, x, z]) => {
+          const mesh = build(L[key]);
+          mesh.position.x = x; mesh.position.z = z;
+          group.add(mesh);
+        });
+      return group;
     }
 
     function rebuildBoard() {
@@ -536,7 +531,7 @@
 
       buildCenterDiorama(state.theme);
 
-      const pColors = [0xf97316, 0x22c55e, 0xeab308, 0xec4899];
+      const pColors = PLAYER_COLORS;
       state.players.forEach((p, idx) => {
         const mesh = new THREE.Mesh(
           new THREE.CylinderGeometry(0.26, 0.32, 0.72, 16),
@@ -556,8 +551,10 @@
       // base(0), labelHolder(1) 뒤의 모델만 교체
       while (group.children.length > 2) {
         const old = group.children.pop();
-        const fIdx = flagGroups.indexOf(old);
-        if (fIdx !== -1) flagGroups.splice(fIdx, 1);
+        old.traverse(n => {
+          const fIdx = flagGroups.indexOf(n);
+          if (fIdx !== -1) flagGroups.splice(fIdx, 1);
+        });
         old.traverse(n => {
           if (n.geometry) n.geometry.dispose();
           if (n.material) n.material.dispose();
@@ -757,7 +754,7 @@
       if (!tile.isCorner && tile.ownerId !== null && tile.ownerId !== p.id) {
         const owner = state.players[tile.ownerId];
         const mult = tile.isLegendary ? legendaryMultiplier(owner.id) : (hasMonopoly(owner.id, tile.groupIdx) ? 2 : 1);
-        const fee = Math.round(tile.toll * (1 + tile.tier * 0.45) * mult);
+        const fee = Math.round(tile.toll * TOLL_MULT[tile.tier] * mult);
         const paid = Math.min(p.gold, fee);
         p.gold -= paid; owner.gold += paid;
         logEvent(`${p.name} → ${owner.name} 통행료 ${paid}G (${tile.name})`);
@@ -803,7 +800,7 @@
       } else if (tile.ownerId === p.id && tile.isLegendary && !tile.awakened) {
         const cost = Math.round(tile.price * 0.8);
         if (p.gold >= cost) {
-          p.gold -= cost; tile.awakened = true; tile.name = tile.awakenedName;
+          p.gold -= cost; tile.tier = 3; tile.awakened = true; tile.name = tile.awakenedName;
           refreshTileModelOnly(tile);
           logEvent(`${p.name}님 [${tile.name}] 각성 (-${cost}G)`);
         }
@@ -843,18 +840,31 @@
       }
     });
 
-    function buildPlayersForMode(mode) {
-      if (mode === 'solo_ai') return [0,1,2,3].map(id => ({ id, name: id === 0 ? 'P1' : `봇${id}`, isBot: id > 0, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }));
-      if (mode === 'duo_ai') return [0,1,2,3].map(id => ({ id, name: id < 2 ? `P${id+1}` : `봇${id-1}`, isBot: id >= 2, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }));
-      return [0,1].map(id => ({ id, name: `P${id+1}`, isBot: false, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }));
+    function buildPlayers(total, bots) {
+      const humans = total - bots;
+      return Array.from({ length: total }, (_, id) => {
+        const isBot = id >= humans;
+        return { id, name: isBot ? `봇${id - humans + 1}` : `P${id + 1}`, isBot, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 };
+      });
     }
 
-    document.getElementById('btn-start-game').addEventListener('click', () => {
+    // 최소 1명은 사람: 총 인원에 맞춰 봇 선택지를 제한
+    const totalSelect = document.getElementById('setup-total');
+    const botSelect = document.getElementById('setup-bots');
+    function limitBots() {
+      const max = Number(totalSelect.value) - 1;
+      for (const o of botSelect.options) o.disabled = Number(o.value) > max;
+      if (Number(botSelect.value) > max) botSelect.value = String(max);
+    }
+    totalSelect.addEventListener('change', limitBots);
+    limitBots();
+
+    document.getElementById('btn-start-game').addEventListener('click', async () => {
+      await window.VoxLoader.ready;
       clearBotTimer(); activeFlightAnim = null;
       const theme = document.getElementById('setup-theme').value;
-      const mode = document.getElementById('setup-mode').value;
-      state.theme = theme; state.mode = mode; state.turn = 0; state.doublesStreak = 0;
-      state.players = buildPlayersForMode(mode);
+      state.theme = theme; state.turn = 0; state.doublesStreak = 0;
+      state.players = buildPlayers(Number(totalSelect.value), Number(botSelect.value));
       document.getElementById('modal-backdrop').style.display = 'none';
       rebuildBoard();
       logEvent(`새 게임 시작: ${THEMES[theme].label}`);
