@@ -185,10 +185,17 @@
 
   <div id="controls">
     <button id="btn-roll" disabled>주사위 굴리기</button>
-    <button class="warn" id="btn-buy" disabled>매입 / 진화</button>
     <button class="secondary" id="btn-cancel-flight" style="display:none;">비행 취소</button>
   </div>
 
+  <div id="action-backdrop" style="position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;padding-bottom:90px;background:rgba(2,6,23,.35);">
+    <div class="modal-card">
+      <h2 id="action-title"></h2>
+      <p id="action-desc"></p>
+      <button id="action-ok"></button>
+      <button class="secondary" id="action-pass">넘어가기</button>
+    </div>
+  </div>
   <div id="modal-backdrop">
   <div class="modal-card">
     <h2>새 게임</h2>
@@ -394,16 +401,18 @@
       coreGroup.position.y = 1.5;
 
       if (themeKey === 'pokemon') {
-        const top = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
-        const bot = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.22, 24), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
-        coreGroup.add(top, bot, band);
+        coreGroup.position.y = 0.45;
+        const stage = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+        stage.position.y = 0.2;
+        dioramaGroup.userData.stage = stage;
+        coreGroup.add(window.VoxelBuilder.buildHighResVoxelMesh(window.VOXEL_LANDMARKS.center_trophy, { yOffset: 0 }));
       } else {
         const globe = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 24), new THREE.MeshStandardMaterial({ color: 0x22c55e, wireframe: false, roughness: 0.55 }));
         const meridian = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.05, 8, 36), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
         coreGroup.add(globe, meridian);
       }
       dioramaGroup.add(coreGroup);
+      if (themeKey === 'pokemon') { dioramaGroup.add(dioramaGroup.userData.stage); return; }
 
       // 주변 4원소 크리스탈 / 미니 랜드마크 기둥
       const pillarColors = themeKey === 'pokemon' ? [0x22c55e, 0xef4444, 0x3b82f6, 0xa855f7] : [0x38bdf8, 0xf97316, 0xfacc15, 0x34d399];
@@ -608,7 +617,6 @@
       if (state.phase === 'NEW_GAME_SETUP') {
         document.getElementById('status-text').textContent = '새 게임 대기 중';
         document.getElementById('btn-roll').disabled = true;
-        document.getElementById('btn-buy').disabled = true;
         document.getElementById('btn-cancel-flight').style.display = 'none';
         document.getElementById('btn-pay-escape').style.display = 'none';
         return;
@@ -623,12 +631,6 @@
       document.getElementById('btn-cancel-flight').style.display = flightMode ? 'inline-block' : 'none';
       document.getElementById('btn-pay-escape').style.display = (p.jailTurns > 0 && state.phase === 'IDLE' && !p.isBot) ? 'inline-block' : 'none';
 
-      const canBuy = state.phase === 'IDLE' && !p.isBot && !tile.isCorner && !tile.isLab && (
-        (tile.ownerId === null && p.gold >= tile.price) ||
-        (tile.ownerId === p.id && tile.isLegendary && !tile.awakened && p.gold >= Math.round(tile.price * 0.8)) ||
-        (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3 && p.gold >= Math.round(tile.price * 0.6))
-      );
-      document.getElementById('btn-buy').disabled = !canBuy;
     }
 
     function hasMonopoly(ownerId, groupIdx) {
@@ -660,7 +662,6 @@
       if (!p?.isBot) return;
 
       document.getElementById('btn-roll').disabled = true;
-      document.getElementById('btn-buy').disabled = true;
 
       botTimer = setTimeout(() => {
         const cur = currentPlayer();
@@ -676,18 +677,6 @@
           return;
         }
         if (state.phase === 'IDLE') {
-          const tile = state.tiles[cur.pos];
-          if (tile && !tile.isCorner && !tile.isLab) {
-            const canAction =
-              (tile.ownerId === null && cur.gold >= tile.price) ||
-              (tile.ownerId === cur.id && tile.isLegendary && !tile.awakened && cur.gold >= Math.round(tile.price * 0.8)) ||
-              (tile.ownerId === cur.id && !tile.isLegendary && tile.tier < 3 && cur.gold >= Math.round(tile.price * 0.6));
-            if (canAction) {
-              buyOrUpgrade();
-              botTimer = setTimeout(() => { if (state.phase === 'IDLE' && currentPlayer()?.isBot) rollDice(); }, BOT_DELAY_MS);
-              return;
-            }
-          }
           if (cur.jailTurns >= 2 && cur.gold >= ESCAPE_FINE_G + 400) {
             cur.gold -= ESCAPE_FINE_G; cur.jailTurns = 0;
             logEvent(`${cur.name} (AI) 탈출 벌금 ${ESCAPE_FINE_G}G 지불`);
@@ -759,7 +748,48 @@
         p.gold -= paid; owner.gold += paid;
         logEvent(`${p.name} → ${owner.name} 통행료 ${paid}G (${tile.name})`);
       }
+      const action = getAction(p, tile);
+      if (action && p.isBot) action.run();
+      else if (action) { askAction(tile, action, grantExtraTurn); return; }
       finishTurn(grantExtraTurn);
+    }
+
+    const diceMats = [2, 5, 1, 6, 3, 4].map(n => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 128, 128);
+      g.fillStyle = n === 1 ? '#dc2626' : '#0f172a';
+      const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[n];
+      for (const i of pips) { g.beginPath(); g.arc(32 + (i % 3) * 32, 32 + Math.floor(i / 3) * 32, 12, 0, Math.PI * 2); g.fill(); }
+      return new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c) });
+    });
+    const dice = [0, 1].map(() => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), diceMats);
+      m.castShadow = true; m.visible = false; scene.add(m); return m;
+    });
+    // 윗면에 1~6이 오도록 하는 회전값
+    const FACE_UP = { 1: [0, 0], 2: [0, Math.PI / 2], 3: [-Math.PI / 2, 0], 4: [Math.PI / 2, 0], 5: [0, -Math.PI / 2], 6: [Math.PI, 0] };
+    let activeDiceAnim = null;
+
+    function throwDice(values, onDone) {
+      const throws = values.map((v, i) => ({
+        end: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() - 0.5)
+          .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(FACE_UP[v][0], 0, FACE_UP[v][1]))),
+        axis: new THREE.Vector3(Math.random() + 0.3, Math.random(), Math.random() + 0.3).normalize(),
+        x: i ? 0.7 : -0.7
+      }));
+      const start = performance.now();
+      activeDiceAnim = now => {
+        const t = Math.max(0, Math.min(1, (now - start) / 1100));
+        const left = Math.pow(1 - t, 2);
+        throws.forEach((d, i) => {
+          dice[i].visible = true;
+          dice[i].position.set(d.x * (1 + left), 0.55 + Math.abs(Math.cos(t * Math.PI * 2.5)) * left * 5, 3 + left * 3);
+          dice[i].quaternion.setFromAxisAngle(d.axis, left * Math.PI * 7).multiply(d.end);
+        });
+        // 결과를 잠깐 보여준 뒤 진행
+        if (now - start > 1600) { activeDiceAnim = null; onDone(); }
+      };
     }
 
     function rollDice() {
@@ -770,7 +800,14 @@
       const d1 = 1 + Math.floor(Math.random() * 6);
       const d2 = 1 + Math.floor(Math.random() * 6);
       const isDouble = d1 === d2;
-      document.getElementById('dice-text').textContent = `주사위: ${d1} + ${d2}${isDouble ? ' (더블)' : ''}`;
+      document.getElementById('dice-text').textContent = '';
+      throwDice([d1, d2], () => {
+        document.getElementById('dice-text').textContent = `주사위: ${d1} + ${d2}${isDouble ? ' (더블)' : ''}`;
+        moveByDice(p, d1, d2, isDouble);
+      });
+    }
+
+    function moveByDice(p, d1, d2, isDouble) {
 
       if (p.jailTurns > 0) {
         if (isDouble) { p.jailTurns = 0; logEvent(`${p.name}님 더블 탈출`); }
@@ -787,33 +824,46 @@
       resolveArrival(p, (p.pos + d1 + d2) % TILE_COUNT, extra);
     }
 
-    function buyOrUpgrade() {
-      if (state.phase !== 'IDLE') return;
-      const p = currentPlayer();
-      const tile = state.tiles[p.pos];
-      if (tile.isCorner || tile.isLab) return;
-
-      if (tile.ownerId === null && p.gold >= tile.price) {
-        p.gold -= tile.price; tile.ownerId = p.id;
-        refreshTileModelOnly(tile);
-        logEvent(`${p.name}님 [${tile.name}] 매입 (-${tile.price}G)`);
+    // 지금 칸에서 할 수 있는 일 (없으면 null)
+    function getAction(p, tile) {
+      if (tile.isCorner || tile.isLab) return null;
+      let title, cost, apply;
+      if (tile.ownerId === null) {
+        title = state.theme === 'pokemon' ? '포획하기' : '매입하기'; cost = tile.price;
+        apply = () => { tile.ownerId = p.id; };
       } else if (tile.ownerId === p.id && tile.isLegendary && !tile.awakened) {
-        const cost = Math.round(tile.price * 0.8);
-        if (p.gold >= cost) {
-          p.gold -= cost; tile.tier = 3; tile.awakened = true; tile.name = tile.awakenedName;
-          refreshTileModelOnly(tile);
-          logEvent(`${p.name}님 [${tile.name}] 각성 (-${cost}G)`);
-        }
+        title = '각성시키기'; cost = Math.round(tile.price * 0.8);
+        apply = () => { tile.tier = 3; tile.awakened = true; tile.name = tile.awakenedName; };
       } else if (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3) {
-        const cost = Math.round(tile.price * 0.6);
-        if (p.gold >= cost) {
-          p.gold -= cost; tile.tier += 1;
-          refreshTileModelOnly(tile);
-          logEvent(`${p.name}님 [${tile.name}] ${tile.tier}단계 강화 (-${cost}G)`);
-        }
-      }
+        title = state.theme === 'pokemon' ? '진화시키기' : '건물 올리기'; cost = Math.round(tile.price * 0.6);
+        apply = () => { tile.tier += 1; };
+      } else return null;
+      if (p.gold < cost) return null;
+      return { title, cost, run() {
+        p.gold -= cost; apply(); refreshTileModelOnly(tile);
+        logEvent(`${p.name}님 [${tile.name}] ${title} (-${cost}G)`);
+      } };
+    }
+
+    let pendingChoice = null;
+    function closeAction() { pendingChoice = null; document.getElementById('action-backdrop').style.display = 'none'; }
+    function askAction(tile, action, extra) {
+      state.phase = 'DECIDE'; pendingChoice = { action, extra };
+      document.getElementById('action-title').textContent = `${tile.name} ${action.title}`;
+      document.getElementById('action-desc').textContent = `비용 ${action.cost}G, 보유 ${currentPlayer().gold}G`;
+      document.getElementById('action-ok').textContent = action.title;
+      document.getElementById('action-backdrop').style.display = 'flex';
       syncUI();
     }
+    function answerAction(yes) {
+      if (!pendingChoice) return;
+      const { action, extra } = pendingChoice;
+      closeAction();
+      if (yes) action.run();
+      finishTurn(extra);
+    }
+    document.getElementById('action-ok').addEventListener('click', () => answerAction(true));
+    document.getElementById('action-pass').addEventListener('click', () => answerAction(false));
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -861,7 +911,7 @@
 
     document.getElementById('btn-start-game').addEventListener('click', async () => {
       await window.VoxLoader.ready;
-      clearBotTimer(); activeFlightAnim = null;
+      clearBotTimer(); activeFlightAnim = null; activeDiceAnim = null; closeAction(); dice.forEach(d => d.visible = false);
       const theme = document.getElementById('setup-theme').value;
       state.theme = theme; state.turn = 0; state.doublesStreak = 0;
       state.players = buildPlayers(Number(totalSelect.value), Number(botSelect.value));
@@ -872,7 +922,7 @@
     });
 
     document.getElementById('btn-new-game').addEventListener('click', () => {
-      clearBotTimer(); activeFlightAnim = null; state.phase = 'NEW_GAME_SETUP';
+      clearBotTimer(); activeFlightAnim = null; activeDiceAnim = null; closeAction(); dice.forEach(d => d.visible = false); state.phase = 'NEW_GAME_SETUP';
       setFlightHighlight(false); document.getElementById('modal-backdrop').style.display = 'flex'; syncUI();
     });
 
@@ -890,7 +940,6 @@
     });
 
     document.getElementById('btn-roll').addEventListener('click', rollDice);
-    document.getElementById('btn-buy').addEventListener('click', buyOrUpgrade);
 
     window.addEventListener('keydown', (e) => {
       if (!state.debug || state.phase === 'NEW_GAME_SETUP' || !e.altKey) return;
@@ -910,6 +959,7 @@
     (function animate(now) {
       requestAnimationFrame(animate);
       if (activeFlightAnim) activeFlightAnim(now);
+      if (activeDiceAnim) activeDiceAnim(now);
       if (dioramaGroup.children[1]) dioramaGroup.children[1].rotation.y += 0.008;
 
       const t = now * 0.005;
