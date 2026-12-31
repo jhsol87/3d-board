@@ -5,13 +5,155 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Voxel Marble 3D</title>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0f172a; color: #f8fafc; font-family: sans-serif; }
-    #hud { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; z-index: 10; }
-    .panel { pointer-events: auto; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 8px 12px; }
-    button { cursor: pointer; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; background: #3b82f6; color: #fff; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    #flight-banner { display: none; position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); background: #1d4ed8; padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 20; }
-    #controls { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 20; }
+    :root {
+      --bg: #0b1120;
+      --panel: rgba(15, 23, 42, 0.88);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #f59e0b;
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .panel {
+      pointer-events: auto;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    #players-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .p-chip {
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.72);
+    }
+    .p-chip.active {
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+    }
+    #log-box {
+      width: min(360px, 44vw);
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .log-item { padding: 2px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.14); color: #e2e8f0; }
+    .log-item:last-child { border-bottom: 0; }
+    button {
+      cursor: pointer;
+      border: 0;
+      border-radius: 9px;
+      padding: 9px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      color: #fff;
+      background: #0284c7;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.warn { background: #d97706; }
+    #flight-banner {
+      display: none;
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, #0369a1, #2563eb);
+      border: 1px solid rgba(191, 219, 254, 0.45);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 20;
+      box-shadow: 0 10px 25px rgba(29, 78, 216, 0.45);
+    }
+    #controls {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+    #modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 40;
+      padding: 16px;
+    }
+    .modal-card {
+      width: min(440px, 95vw);
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .modal-card h2 { margin: 0; font-size: 19px; }
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+    select {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .dice-readout { font-size: 13px; color: #fde68a; font-weight: 700; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -22,241 +164,85 @@
 </head>
 <body>
   <div id="hud">
-    <div class="panel" id="status-text">초기화 중...</div>
-    <div class="panel" id="debug-hint" style="display:none;">DEBUG: Alt+1 공중날기 / Alt+2 잠만보</div>
+    <div class="panel">
+      <div class="row">
+        <span class="badge" id="theme-badge">테마 미선택</span>
+        <span id="status-text" style="font-size:13px;font-weight:700;">새 게임 대기 중</span>
+        <span class="dice-readout" id="dice-text"></span>
+      </div>
+      <div id="players-bar"></div>
+      <div class="row" style="margin-top:8px;">
+        <button class="secondary" id="btn-new-game">새 게임 (테마 선택)</button>
+        <button class="secondary" id="btn-pay-escape" style="display:none;">탈출 벌금 200G</button>
+        <span id="debug-badge" class="badge" style="display:none;background:rgba(245,158,11,0.18);color:#fcd34d;">
+          DEBUG: Alt+1 공중날기 / Alt+2 잠만보 / Alt+3 전설
+        </span>
+      </div>
+    </div>
+    <div class="panel" id="log-box"></div>
   </div>
-  <div id="flight-banner">공중날기/세계여행 활성화: 이동할 보드 타일을 클릭하세요</div>
+
+  <div id="flight-banner">✈ 공중날기 / 세계여행 티켓 활성: 이동할 보드 타일을 클릭하세요</div>
+
   <div id="controls">
-    <button id="btn-roll">주사위 굴리기</button>
-    <button id="btn-cancel-flight" style="display:none;background:#475569;">선택 취소</button>
+    <button id="btn-roll" disabled>주사위 굴리기</button>
+    <button class="warn" id="btn-buy" disabled>매입 / 진화</button>
+    <button class="secondary" id="btn-cancel-flight" style="display:none;">비행 취소</button>
+  </div>
+
+  <div id="modal-backdrop">
+    <div class="modal-card">
+      <h2>새 게임 설정</h2>
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;">
+        테마는 게임 시작 시에만 결정되며 진행 중에는 변경할 수 없습니다. 모든 화폐는 <strong>골드(G)</strong>로 통일됩니다.
+      </div>
+      <label class="field">
+        테마 선택
+        <select id="setup-theme">
+          <option value="pokemon">⚡ 포켓몬 메가진화 (태초마을 · 잠만보 막기 · 포켓몬센터 · 공중날기)</option>
+          <option value="world">🌍 세계 도시 여행 (출발지 · 무인도 · 휴식처 · 세계여행)</option>
+        </select>
+      </label>
+      <label class="field">
+        플레이어 수
+        <select id="setup-players">
+          <option value="2">2인 대전</option>
+          <option value="3">3인 대전</option>
+          <option value="4">4인 대전</option>
+        </select>
+      </label>
+      <button id="btn-start-game">게임 시작</button>
+    </div>
   </div>
 
   <script>
     const TILE_COUNT = 32;
-    const FLIGHT_TILES = new Set([24]); // 세계여행/공중날기 인덱스 (보드 정의에 맞게 조정)
-    const SNORLAX_TILE = 8;
     const START_BONUS_G = 300;
+    const ESCAPE_FINE_G = 200;
+    const CORNER_LOCK = 8;
+    const CORNER_REST = 16;
+    const CORNER_FLIGHT = 24;
+    const LEGENDARY_INDICES = new Set([7, 9, 15, 17, 23, 25, 31, 1].filter((_, i) => [0, 2, 4, 6].includes(i))); // 7, 15, 23, 31
 
-    const state = {
-      theme: 'pokemon', // 'world' | 'pokemon' (새 게임에서만 선택)
-      phase: 'IDLE',    // IDLE | ROLLING | MOVING | FLIGHT_SELECT | FLYING | RESOLVING
-      turn: 0,
-      players: [
-        { id: 0, name: 'P1', gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
-        { id: 1, name: 'P2', gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }
-      ],
-      debug: location.hostname === 'localhost' || new URLSearchParams(location.search).get('debug') === '1'
-    };
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
-    camera.position.set(0, 18, 18);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(innerWidth, innerHeight);
-    renderer.shadowMap.enabled = true;
-    document.body.appendChild(renderer.domElement);
-
-    const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight.position.set(12, 24, 14);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
-
-    const tileMeshes = [];
-    const tileHitTargets = [];
-    const playerMeshes = [];
-
-    function tileCoords(i) {
-      // 9x9 외곽 32칸 좌표 매핑 (0: 출발/태초마을, 8: 잠만보, 16: 포켓몬센터, 24: 공중날기)
-      const side = Math.floor(i / 8);
-      const step = i % 8;
-      const span = 12;
-      const offset = -span / 2 + (step / 8) * span;
-      if (side === 0) return [offset, span / 2];
-      if (side === 1) return [span / 2, -offset];
-      if (side === 2) return [-offset, -span / 2];
-      return [-span / 2, offset];
-    }
-
-    function buildBoard() {
-      for (let i = 0; i < TILE_COUNT; i++) {
-        const [x, z] = tileCoords(i);
-        const group = new THREE.Group();
-        group.position.set(x, 0, z);
-        group.userData.tileIndex = i;
-
-        const base = new THREE.Mesh(
-          new THREE.BoxGeometry(1.35, 0.35, 1.35),
-          new THREE.MeshStandardMaterial({ color: FLIGHT_TILES.has(i) ? 0x2563eb : 0x334155 })
-        );
-        base.receiveShadow = true;
-        base.userData.tileIndex = i;
-        group.add(base);
-
-        // 외부 복셀 모델 부착 예시
-        let modelDef = null;
-        if (i === SNORLAX_TILE) modelDef = window.VOXEL_LANDMARKS?.snorlax_block;
-        if (FLIGHT_TILES.has(i)) modelDef = window.VOXEL_LANDMARKS?.fly_beacon;
-        if (i === 7) modelDef = window.VOXEL_LEGENDARIES?.groudon_base;
-
-        if (modelDef && window.VoxelBuilder) {
-          const vMesh = window.VoxelBuilder.buildHighResVoxelMesh(modelDef, { voxelSize: 0.14 });
-          vMesh.position.y = 0.2;
-          group.add(vMesh);
-        }
-
-        group.traverse(child => { child.userData.tileIndex = i; });
-        scene.add(group);
-        tileMeshes.push(group);
-        tileHitTargets.push(base);
-      }
-
-      state.players.forEach((p, idx) => {
-        const m = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.28, 0.28, 0.7, 16),
-          new THREE.MeshStandardMaterial({ color: idx === 0 ? 0xf97316 : 0x22c55e })
-        );
-        const [x, z] = tileCoords(p.pos);
-        m.position.set(x, 0.6, z);
-        scene.add(m);
-        playerMeshes.push(m);
-      });
-    }
-
-    function setFlightHighlight(active) {
-      document.getElementById('flight-banner').style.display = active ? 'block' : 'none';
-      tileMeshes.forEach((g, idx) => {
-        const base = g.children[0];
-        if (!base) return;
-        base.material.emissive.setHex(active && idx !== currentPlayer().pos ? 0x1d4ed8 : 0x000000);
-        base.material.emissiveIntensity = active ? 0.65 : 0;
-      });
-    }
-
-    function currentPlayer() {
-      return state.players[state.turn % state.players.length];
-    }
-
-    function syncUI() {
-      const p = currentPlayer();
-      const flightMode = state.phase === 'FLIGHT_SELECT';
-      document.getElementById('status-text').textContent =
-        `턴: ${p.name} | 골드: ${p.gold}G | 위치: #${p.pos} | 상태: ${state.phase}`;
-      document.getElementById('btn-roll').disabled = state.phase !== 'IDLE';
-      document.getElementById('btn-cancel-flight').style.display = flightMode ? 'inline-block' : 'none';
-      if (state.debug) document.getElementById('debug-hint').style.display = 'block';
-    }
-
-    function startPlayerTurn() {
-      const p = currentPlayer();
-      if (p.pendingFlight) {
-        state.phase = 'FLIGHT_SELECT';
-        setFlightHighlight(true);
-      } else {
-        state.phase = 'IDLE';
-        setFlightHighlight(false);
-      }
-      syncUI();
-    }
-
-    function finishTurn(grantExtraTurn = false) {
-      setFlightHighlight(false);
-      if (!grantExtraTurn) state.turn = (state.turn + 1) % state.players.length;
-      startPlayerTurn();
-    }
-
-    function resolveArrival(p, targetIdx) {
-      const passedStart = targetIdx < p.pos && targetIdx !== 0;
-      p.pos = targetIdx;
-      const [x, z] = tileCoords(targetIdx);
-      playerMeshes[p.id].position.set(x, 0.6, z);
-
-      if (passedStart) p.gold += START_BONUS_G;
-
-      if (FLIGHT_TILES.has(targetIdx)) {
-        // 즉시 이동하지 않고 다음 자기 턴 티켓만 부여
-        p.pendingFlight = true;
-        finishTurn(false);
-        return;
-      }
-      finishTurn(false);
-    }
-
-    function rollDice() {
-      if (state.phase !== 'IDLE') return;
-      state.phase = 'MOVING';
-      syncUI();
-
-      const p = currentPlayer();
-      const d1 = 1 + Math.floor(Math.random() * 6);
-      const d2 = 1 + Math.floor(Math.random() * 6);
-      const nextPos = (p.pos + d1 + d2) % TILE_COUNT;
-      resolveArrival(p, nextPos);
-    }
-
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-
-    function resolveTileIndex(obj) {
-      let cur = obj;
-      while (cur) {
-        if (typeof cur.userData?.tileIndex === 'number') return cur.userData.tileIndex;
-        cur = cur.parent;
-      }
-      return null;
-    }
-
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (state.phase !== 'FLIGHT_SELECT') return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-
-      const hits = raycaster.intersectObjects(tileMeshes, true);
-      for (const h of hits) {
-        const idx = resolveTileIndex(h.object);
-        const p = currentPlayer();
-        if (idx !== null && idx !== p.pos) {
-          p.pendingFlight = false;
-          state.phase = 'FLYING';
-          setFlightHighlight(false);
-          resolveArrival(p, idx);
-          return;
-        }
-      }
-    });
-
-    document.getElementById('btn-roll').addEventListener('click', rollDice);
-    document.getElementById('btn-cancel-flight').addEventListener('click', () => {
-      const p = currentPlayer();
-      p.pendingFlight = false;
-      setFlightHighlight(false);
-      state.phase = 'IDLE';
-      syncUI();
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (!state.debug || !e.altKey) return;
-      const p = currentPlayer();
-      if (e.code === 'Digit1') {
-        p.pendingFlight = false;
-        resolveArrival(p, 24); // 공중날기 칸으로 즉시 이동 후 다음 턴에 선택 테스트
-      } else if (e.code === 'Digit2') {
-        resolveArrival(p, SNORLAX_TILE);
-      }
-    });
-
-    buildBoard();
-    startPlayerTurn();
-
-    (function animate() {
-      requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
-    })();
-  </script>
-</body>
-</html>
+    const THEMES = {
+      pokemon: {
+        label: '포켓몬 메가진화',
+        corners: { 0: '태초마을', 8: '잠만보 막기', 16: '포켓몬센터', 24: '공중날기' },
+        labName: '오박사 연구소',
+        legendaries: {
+          7: { key: 'groudon', label: '그란돈', awakened: '원시그란돈', price: 700, toll: 420 },
+          15: { key: 'kyogre', label: '가이오가', awakened: '원시가이오가', price: 700, toll: 420 },
+          23: { key: 'rayquaza', label: '레쿠쟈', awakened: '메가레쿠쟈', price: 750, toll: 460 },
+          31: { key: 'mewtwo', label: '뮤츠', awakened: '메가뮤츠', price: 800, toll: 500 }
+        },
+        colors: ['#16a34a', '#dc2626', '#2563eb', '#9333ea', '#ca8a04', '#0891b2', '#db2777', '#4f46e5']
+      },
+      world: {
+        label: '세계 도시 여행',
+        corners: { 0: '출발지', 8: '무인도', 16: '휴식처', 24: '세계여행' },
+        labName: '황금열쇠',
+        legendaries: {
+          7: { key: 'ny', label: '뉴욕', awakened: '뉴욕 랜드마크', price: 700, toll: 420 },
+          15: { key: 'paris', label: '파리', awakened: '파리 랜드마크', price: 700, toll: 420 },
+          23: { key: 'tokyo', label: '도쿄', awakened: '도쿄 랜드마크', price: 750, toll: 460 },
+          31: { key: 'london', label: '런
