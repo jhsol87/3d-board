@@ -153,13 +153,13 @@
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="./js/voxel-builder.js"></script>
-  <script src="./js/voxel-models-landmarks.js"></script>
-  <script src="./js/voxel-models-legendaries.js"></script>
-  <script src="./js/voxel-models-pokemon.js"></script>
-  <script src="./js/voxel-models-props.js"></script>
-  <script src="./js/vox-manifest.js"></script>
-  <script src="./js/vox-loader.js"></script>
+  <script src="./js/voxel-builder.js?v=3"></script>
+  <script src="./js/voxel-models-landmarks.js?v=3"></script>
+  <script src="./js/voxel-models-legendaries.js?v=3"></script>
+  <script src="./js/voxel-models-pokemon.js?v=3"></script>
+  <script src="./js/voxel-models-props.js?v=3"></script>
+  <script src="./js/vox-manifest.js?v=3"></script>
+  <script src="./js/vox-loader.js?v=3"></script>
 </head>
 <body>
   <div id="hud">
@@ -243,6 +243,13 @@
       'abra','geodude','onix','magnemite','lapras','snorlax_mini','scizor','togepi',
       'larvitar','beldum','gible','riolu'
     ];
+
+    const POKEMON_NAMES = {
+      bulbasaur: '이상해씨', charmander: '파이리', squirtle: '꼬부기', pikachu: '피카츄', gastly: '고오스',
+      dratini: '미뇽', eevee: '이브이', machop: '알통몬', abra: '캐이시', geodude: '꼬마돌',
+      onix: '롱스톤', magnemite: '코일', lapras: '라프라스', snorlax_mini: '잠만보', scizor: '핫삼',
+      togepi: '토게피', larvitar: '애버라스', beldum: '메탕', gible: '딥상어동', riolu: '리오르'
+    };
 
     const THEMES = {
       pokemon: {
@@ -446,6 +453,7 @@
         if (isCorner) { name = cfg.corners[i]; price = 0; toll = 0; }
         else if (isLab) { name = cfg.labName; price = 0; toll = 0; }
         else if (legInfo) { name = legInfo.label; price = legInfo.price; toll = legInfo.toll; }
+        else if (themeKey === 'pokemon') { name = POKEMON_NAMES[pokeKey]; }
 
         list.push({
           index: i, name, groupIdx, colorHex,
@@ -542,13 +550,9 @@
 
       const pColors = PLAYER_COLORS;
       state.players.forEach((p, idx) => {
-        const mesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.26, 0.32, 0.72, 16),
-          new THREE.MeshStandardMaterial({ color: pColors[idx % pColors.length] })
-        );
-        mesh.castShadow = true;
-        const [x, z] = tileCoords(p.pos);
-        mesh.position.set(x, 0.65, z);
+        const mesh = makePiece(pColors[idx % pColors.length]);
+        const [x, z] = piecePos(idx, p.pos);
+        mesh.position.set(x, PIECE_Y, z);
         entityGroup.add(mesh);
         playerMeshes.push(mesh);
       });
@@ -709,26 +713,56 @@
       startPlayerTurn();
     }
 
-    function animateFlight(player, targetIdx, onDone) {
-      const mesh = playerMeshes[player.id];
-      const [sx, sz] = tileCoords(player.pos);
-      const [ex, ez] = tileCoords(targetIdx);
-      const startTime = performance.now();
-      const duration = 650;
+    const PIECE_Y = 0.18;
+    // 같은 칸의 말이 겹치지 않게 네 귀퉁이로 배치
+    function piecePos(id, idx) {
+      const [x, z] = tileCoords(idx);
+      return [x + (id % 2 ? 0.3 : -0.3), z + (id < 2 ? 0.3 : -0.3)];
+    }
 
-      activeFlightAnim = (now) => {
-        const t = Math.min(1, (now - startTime) / duration);
-        const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-        mesh.position.set(sx + (ex - sx) * ease, 0.65 + Math.sin(Math.PI * t) * 3.6, sz + (ez - sz) * ease);
-        if (t >= 1) { activeFlightAnim = null; mesh.position.set(ex, 0.65, ez); onDone(); }
+    // 모자 쓰고 배낭 멘 복셀 탐험가 (모자·옷이 플레이어 색)
+    function makePiece(color) {
+      const g = new THREE.Group();
+      const add = (w, h, d, c, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c }));
+        m.position.set(x, y, z); m.castShadow = true; g.add(m);
       };
+      for (const x of [-0.09, 0.09]) {
+        add(0.13, 0.2, 0.15, 0x1e293b, x, 0.1, 0);        // 다리
+        add(0.045, 0.06, 0.02, 0x0f172a, x * 0.9, 0.68, 0.19); // 눈
+        add(0.09, 0.27, 0.11, color, x * 2.5, 0.35, 0);    // 팔
+      }
+      add(0.34, 0.3, 0.22, color, 0, 0.35, 0);             // 몸
+      add(0.4, 0.34, 0.36, 0xfcd9b6, 0, 0.67, 0);          // 머리
+      add(0.44, 0.14, 0.4, color, 0, 0.9, 0);              // 모자
+      add(0.3, 0.05, 0.16, color, 0, 0.85, 0.27);          // 챙
+      add(0.26, 0.26, 0.12, 0x92400e, 0, 0.37, -0.17);     // 배낭
+      return g;
+    }
+
+    // 지정한 칸들을 차례로 뛰어 이동
+    function animateJumps(player, path, duration, height, onDone) {
+      const mesh = playerMeshes[player.id];
+      let from = piecePos(player.id, player.pos), i = 0, start = performance.now();
+      activeFlightAnim = now => {
+        const to = piecePos(player.id, path[i]);
+        const t = Math.max(0, Math.min(1, (now - start) / duration));
+        mesh.rotation.y = Math.atan2(to[0] - from[0], to[1] - from[1]);
+        mesh.position.set(from[0] + (to[0] - from[0]) * t, PIECE_Y + Math.sin(Math.PI * t) * height, from[1] + (to[1] - from[1]) * t);
+        if (t < 1) return;
+        from = to; start = now; i += 1;
+        if (i === path.length) { activeFlightAnim = null; mesh.rotation.y = 0; onDone(); }
+      };
+    }
+    function animateFlight(player, targetIdx, onDone) {
+      animateJumps(player, [targetIdx], 1100, 3.6, onDone);
     }
 
     function resolveArrival(p, targetIdx, grantExtraTurn = false) {
       const passedStart = targetIdx < p.pos && targetIdx !== 0;
       p.pos = targetIdx;
-      const [x, z] = tileCoords(targetIdx);
-      playerMeshes[p.id].position.set(x, 0.65, z);
+      const [x, z] = piecePos(p.id, targetIdx);
+      playerMeshes[p.id].position.set(x, PIECE_Y, z);
       if (passedStart) { p.gold += START_BONUS_G; logEvent(`${p.name}님 출발지 경유 +${START_BONUS_G}G`); }
 
       const tile = state.tiles[targetIdx];
@@ -817,11 +851,12 @@
       let extra = false;
       if (isDouble) {
         state.doublesStreak += 1;
-        if (state.doublesStreak >= 3) { p.jailTurns = 3; resolveArrival(p, CORNER_LOCK, false); return; }
+        if (state.doublesStreak >= 3) { p.jailTurns = 3; p.pos = CORNER_LOCK; resolveArrival(p, CORNER_LOCK, false); return; }
         extra = true;
       } else state.doublesStreak = 0;
 
-      resolveArrival(p, (p.pos + d1 + d2) % TILE_COUNT, extra);
+      const path = Array.from({ length: d1 + d2 }, (_, k) => (p.pos + k + 1) % TILE_COUNT);
+      animateJumps(p, path, 230, 0.8, () => resolveArrival(p, path[path.length - 1], extra));
     }
 
     // 지금 칸에서 할 수 있는 일 (없으면 null)
