@@ -201,6 +201,7 @@
     <div class="modal-card">
       <h2 id="action-title"></h2>
       <p id="action-desc"></p>
+      <div id="action-list" style="display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto;"></div>
       <button id="action-ok"></button>
       <button class="secondary" id="action-pass">넘어가기</button>
     </div>
@@ -816,11 +817,14 @@
         const owner = state.players[tile.ownerId];
         const mult = tile.isLegendary ? legendaryMultiplier(owner.id) : (hasMonopoly(owner.id, tile.groupIdx) ? 2 : 1);
         const fee = Math.round(tile.toll * TOLL_MULT[tile.tier] * mult);
-        const paid = Math.min(p.gold, fee);
-        p.gold -= paid; owner.gold += paid;
-        logEvent(`${p.name} → ${owner.name} 통행료 ${paid}G (${tile.name})`);
-        if (p.gold <= 0) { bankrupt(p); return; }
-        if (offerTakeover(p, tile, grantExtraTurn)) return;
+        raiseFunds(p, fee, () => {
+          const paid = Math.min(p.gold, fee);
+          p.gold -= paid; owner.gold += paid;
+          logEvent(`${p.name} → ${owner.name} 통행료 ${paid}G (${tile.name})`);
+          if (p.gold <= 0) { bankrupt(p); return; }
+          if (!offerTakeover(p, tile, grantExtraTurn)) finishTurn(grantExtraTurn);
+        });
+        return;
       }
       const action = getAction(p, tile);
       if (action && p.isBot) action.run();
@@ -926,7 +930,8 @@
     // 세계여행: 통행료를 낸 뒤 투자금의 2배로 인수 (랜드마크는 불가). 선택창을 띄웠으면 true
     function offerTakeover(p, tile, extra) {
       const cost = Math.round(invested(tile) * 1.25);
-      if (state.theme !== 'world' || tile.tier >= 3 || p.gold < cost) return false;
+      if (tile.isLegendary || tile.tier >= 3 || p.gold < cost) return false;
+      const verb = state.theme === 'pokemon' ? '데려오기' : '인수하기';
       const run = () => {
         state.players[tile.ownerId].gold += cost; p.gold -= cost; tile.ownerId = p.id;
         refreshTileModelOnly(tile);
@@ -934,7 +939,7 @@
       };
       if (p.isBot) { if (p.gold - cost >= 600) run(); return false; }
       state.phase = 'DECIDE';
-      openModal(`${tile.name} 인수하기`, `통행료를 냈어요. 인수 비용 ${cost}G, 보유 ${p.gold}G`, '인수하기', '넘어가기',
+      openModal(`${tile.name} ${verb}`, `통행료를 냈어요. 비용 ${cost}G, 보유 ${p.gold}G`, verb, '넘어가기',
         yes => {
           if (yes) {
             run();
@@ -962,12 +967,13 @@
     }
 
     let pendingChoice = null;
-    function closeAction() { pendingChoice = null; document.getElementById('action-backdrop').style.display = 'none'; }
+    function closeAction() { pendingChoice = null; document.getElementById('action-backdrop').style.display = 'none'; document.getElementById('action-list').textContent = ''; }
     function openModal(title, desc, okText, passText, onAnswer) {
       pendingChoice = onAnswer;
       document.getElementById('action-title').textContent = title;
       document.getElementById('action-desc').textContent = desc;
       document.getElementById('action-ok').textContent = okText;
+      document.getElementById('action-ok').style.display = okText ? '' : 'none';
       const pass = document.getElementById('action-pass');
       pass.textContent = passText || ''; pass.style.display = passText ? '' : 'none';
       document.getElementById('action-backdrop').style.display = 'flex';
@@ -993,21 +999,51 @@
     function drawCard(p, tile, extra) {
       const pool = CARDS[state.theme];
       const [text, delta] = pool[Math.floor(Math.random() * pool.length)];
-      p.gold = Math.max(0, p.gold + delta);
       logEvent(`${p.name}님 [${tile.name}] ${text} ${delta > 0 ? '+' : ''}${delta}G`);
       state.phase = 'CARD';
       openModal(`${tile.name} 카드`, `${p.name}: ${text} (${delta > 0 ? '+' : ''}${delta}G)`, '확인', null,
-        () => { clearBotTimer(); if (p.gold <= 0) bankrupt(p); else finishTurn(extra); });
+        () => {
+          clearBotTimer();
+          raiseFunds(p, Math.max(0, -delta), () => {
+            p.gold = Math.max(0, p.gold + delta);
+            if (p.gold <= 0) bankrupt(p); else finishTurn(extra);
+          });
+        });
       syncUI();
       if (p.isBot) botTimer = setTimeout(() => answerAction(true), 1800);
+    }
+
+    function releaseTile(t) {
+      t.ownerId = null; t.tier = 0; t.awakened = false; t.name = t.baseName;
+      refreshTileModelOnly(t);
+    }
+
+    // 낼 돈이 모자라면 은행에 팔아서 마련 (판매가 = 투자금의 절반)
+    function raiseFunds(p, amount, done) {
+      const price = t => Math.round(invested(t) * 0.5);
+      const owned = state.tiles.filter(t => t.ownerId === p.id).sort((a, b) => price(a) - price(b));
+      const short = () => amount > 0 && p.gold <= amount;
+      // 다 팔아도 모자라면 팔지 않고 바로 정산
+      if (!short() || p.gold + owned.reduce((n, t) => n + price(t), 0) <= amount) { done(); return; }
+      const sell = t => { p.gold += price(t); logEvent(`${p.name}님 [${t.name}] 은행에 판매 (+${price(t)}G)`); releaseTile(t); };
+      if (p.isBot) { while (short()) sell(owned.shift()); done(); return; }
+      state.phase = 'DECIDE';
+      openModal('돈이 모자라요', `낼 돈 ${amount}G, 보유 ${p.gold}G. 팔 곳을 고르세요`, '', '팔지 않고 파산', () => bankrupt(p));
+      const list = document.getElementById('action-list');
+      for (const t of owned) {
+        const b = document.createElement('button');
+        b.textContent = `${t.name} 팔기 (+${price(t)}G)`;
+        b.addEventListener('click', () => { closeAction(); sell(t); syncUI(); raiseFunds(p, amount, done); });
+        list.appendChild(b);
+      }
+      syncUI();
     }
 
     function bankrupt(p) {
       p.out = true; p.gold = 0; p.pendingFlight = false;
       playerMeshes[p.id].visible = false;
       for (const t of state.tiles.filter(t => t.ownerId === p.id)) {
-        t.ownerId = null; t.tier = 0; t.awakened = false; t.name = t.baseName;
-        refreshTileModelOnly(t);
+        releaseTile(t);
       }
       logEvent(`${p.name}님 파산! 보유 구역은 다시 비워집니다`);
       const alive = state.players.filter(x => !x.out);
