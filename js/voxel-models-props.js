@@ -46,3 +46,39 @@
   }
   window.VOXEL_LANDMARKS.center_trophy = { scale: 0.095, palette: ['#facc15', '#7f1d1d', '#fef08a'], voxels: v };
 })();
+
+// 세계여행 테마 중앙: 에펠탑
+(function () {
+  const seen = new Map();
+  const put = (x, y, z, c) => seen.set(`${x},${y},${z}`, [x, y, z, c]);
+  const half = y => Math.round(1 + 10 * Math.pow(1 - y / 38, 2.2));
+  for (let y = 0; y < 38; y++) {
+    const w = half(y);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      // 네 다리(모서리 기둥)
+      for (let a = 0; a < (y < 22 ? 2 : 1); a++) for (let b = 0; b < (y < 22 ? 2 : 1); b++) put(sx * (w - a), y, sz * (w - b), 0);
+    }
+    // 위쪽은 X자 격자
+    if (y > 11) for (let i = -w; i <= w; i++) {
+      if ((i + y) % 4 && (i - y) % 4) continue;
+      put(i, y, w, 1); put(i, y, -w, 1); put(w, y, i, 1); put(-w, y, i, 1);
+    }
+    // 1층 아래 아치
+    if (y >= 4 && y <= 9) {
+      const gap = [6, 5, 4, 3, 2, 0][y - 4];
+      for (let i = -w; i <= w; i++) if (Math.abs(i) >= gap && Math.abs(i) <= gap + 2) {
+        put(i, y, w, 1); put(i, y, -w, 1); put(w, y, i, 1); put(-w, y, i, 1);
+      }
+    }
+  }
+  // 전망대 3개 층
+  for (const y of [10, 20, 32]) {
+    const r = half(y) + 1;
+    for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) {
+      put(x, y, z, 2);
+      if (Math.max(Math.abs(x), Math.abs(z)) === r) put(x, y + 1, z, 0);
+    }
+  }
+  for (let y = 38; y < 46; y++) put(0, y, 0, y === 45 ? 3 : 0);
+  window.VOXEL_LANDMARKS.center_landmark = { scale: 0.095, palette: ['#b08d57', '#8b6b3d', '#e7d3a1', '#ef4444'], voxels: [...seen.values()] };
+})();
