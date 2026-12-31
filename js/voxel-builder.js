@@ -19,6 +19,8 @@
     return out;
   }
 
+  const geometryCache = new WeakMap();
+
   function buildHighResVoxelMesh(modelDef, options = {}) {
     if (!modelDef) return null;
     const voxels = expandRleVoxels(modelDef);
@@ -29,6 +31,11 @@
     const yOffset = options.yOffset ?? modelDef.yOffset ?? 0;
     const centerXZ = options.centerXZ ?? true;
 
+    const key = `${voxelSize}|${centerXZ}|${palette.join()}`;
+    let byKey = geometryCache.get(voxels);
+    if (!byKey) geometryCache.set(voxels, (byKey = new Map()));
+    let geo = byKey.get(key);
+    if (!geo) {
     const occupied = new Set();
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
 
@@ -72,12 +79,15 @@
       }
     }
 
-    const geo = new THREE.BufferGeometry();
+    geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.setIndex(indices);
     geo.computeBoundingSphere();
+    byKey.set(key, geo);
+    }
+
 
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
