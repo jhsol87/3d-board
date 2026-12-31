@@ -153,13 +153,13 @@
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="./js/voxel-builder.js?v=4"></script>
-  <script src="./js/voxel-models-landmarks.js?v=4"></script>
-  <script src="./js/voxel-models-legendaries.js?v=4"></script>
-  <script src="./js/voxel-models-pokemon.js?v=4"></script>
-  <script src="./js/voxel-models-props.js?v=4"></script>
-  <script src="./js/vox-manifest.js?v=4"></script>
-  <script src="./js/vox-loader.js?v=4"></script>
+  <script src="./js/voxel-builder.js?v=5"></script>
+  <script src="./js/voxel-models-landmarks.js?v=5"></script>
+  <script src="./js/voxel-models-legendaries.js?v=5"></script>
+  <script src="./js/voxel-models-pokemon.js?v=5"></script>
+  <script src="./js/voxel-models-props.js?v=5"></script>
+  <script src="./js/vox-manifest.js?v=5"></script>
+  <script src="./js/vox-loader.js?v=5"></script>
 </head>
 <body>
   <div id="hud">
@@ -253,6 +253,9 @@
       const names = POKEMON_LINES[key].split(' ');
       return tier < 3 ? names[tier] : '메가' + names[2];
     }
+
+    const WORLD_CITIES = ['서울', '베이징', '홍콩', '방콕', '싱가포르', '시드니', '두바이', '카이로', '이스탄불', '아테네',
+      '로마', '마드리드', '베를린', '암스테르담', '모스크바', '토론토', '샌프란시스코', '멕시코시티', '리우', '부에노스아이레스'];
 
     const THEMES = {
       pokemon: {
@@ -394,47 +397,25 @@
 
     function buildCenterDiorama(themeKey) {
       disposeGroup(dioramaGroup);
-
-      const outerRing = new THREE.Mesh(
+      const poke = themeKey === 'pokemon';
+      const ring = new THREE.Mesh(
         new THREE.TorusGeometry(3.8, 0.14, 12, 56),
-        new THREE.MeshStandardMaterial({
-          color: themeKey === 'pokemon' ? 0xef4444 : 0x38bdf8,
-          emissive: themeKey === 'pokemon' ? 0x7f1d1d : 0x0c4a6e,
-          emissiveIntensity: 0.55
-        })
+        new THREE.MeshStandardMaterial({ color: poke ? 0xef4444 : 0x38bdf8, emissive: poke ? 0x7f1d1d : 0x0c4a6e, emissiveIntensity: 0.55 })
       );
-      outerRing.rotation.x = Math.PI / 2;
-      outerRing.position.y = 0.15;
-      dioramaGroup.add(outerRing);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.15;
 
-      const coreGroup = new THREE.Group();
-      coreGroup.position.y = 1.5;
+      const core = new THREE.Group();
+      core.position.y = 0.4;
+      const L = window.VOXEL_LANDMARKS;
+      core.add(window.VoxelBuilder.buildHighResVoxelMesh(poke ? L.center_trophy : L.center_landmark, { yOffset: 0 }));
 
-      if (themeKey === 'pokemon') {
-        coreGroup.position.y = 0.45;
-        const stage = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x64748b }));
-        stage.position.y = 0.2;
-        dioramaGroup.userData.stage = stage;
-        coreGroup.add(window.VoxelBuilder.buildHighResVoxelMesh(window.VOXEL_LANDMARKS.center_trophy, { yOffset: 0 }));
-      } else {
-        const globe = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 24), new THREE.MeshStandardMaterial({ color: 0x22c55e, wireframe: false, roughness: 0.55 }));
-        const meridian = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.05, 8, 36), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
-        coreGroup.add(globe, meridian);
-      }
-      dioramaGroup.add(coreGroup);
-      if (themeKey === 'pokemon') { dioramaGroup.add(dioramaGroup.userData.stage); return; }
-
-      // 주변 4원소 크리스탈 / 미니 랜드마크 기둥
-      const pillarColors = themeKey === 'pokemon' ? [0x22c55e, 0xef4444, 0x3b82f6, 0xa855f7] : [0x38bdf8, 0xf97316, 0xfacc15, 0x34d399];
-      for (let i = 0; i < 4; i++) {
-        const ang = (Math.PI / 2) * i + Math.PI / 4;
-        const p = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.42, 0),
-          new THREE.MeshStandardMaterial({ color: pillarColors[i], emissive: pillarColors[i], emissiveIntensity: 0.25 })
-        );
-        p.position.set(Math.cos(ang) * 3.1, 0.9, Math.sin(ang) * 3.1);
-        dioramaGroup.add(p);
-      }
+      const stage = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.9, 2.2, 0.35, 8),
+        new THREE.MeshStandardMaterial({ color: poke ? 0x64748b : 0x3f6212 })
+      );
+      stage.position.y = 0.2;
+      dioramaGroup.add(ring, core, stage);
     }
 
     function createTilesData(themeKey) {
@@ -455,12 +436,13 @@
 
         if (isCorner) { name = cfg.corners[i]; price = 0; toll = 0; }
         else if (isLab) { name = cfg.labName; price = 0; toll = 0; }
-        else if (legInfo) { name = legInfo.label; price = legInfo.price; toll = legInfo.toll; }
-        else if (themeKey === 'pokemon') { name = stageName(pokeKey, 0); }
+        else if (legInfo && themeKey === 'pokemon') { name = legInfo.label; price = legInfo.price; toll = legInfo.toll; }
+        else if (legInfo) { name = legInfo.label; }
+        else { name = themeKey === 'pokemon' ? stageName(pokeKey, 0) : WORLD_CITIES[pIdx - 1]; }
 
         list.push({
           index: i, name, groupIdx, colorHex,
-          isCorner, isLab, isLegendary: Boolean(legInfo),
+          isCorner, isLab, isLegendary: themeKey === 'pokemon' && Boolean(legInfo),
           legKey: legInfo?.key || null, awakenedName: legInfo?.awakened || null,
           pokeKey, price, toll, ownerId: null, tier: 0, awakened: false
         });
@@ -488,7 +470,7 @@
       if (tile.ownerId === null) return null;
       const group = new THREE.Group();
       const ownerColor = '#' + PLAYER_COLORS[tile.ownerId].toString(16).padStart(6, '0');
-      const colors = window.WORLD_FLAGS[tile.legKey] || [ownerColor, '#ffffff', ownerColor];
+      const colors = [ownerColor, '#ffffff', ownerColor];
       const flag = window.VoxelBuilder.createVoxelFlagGroup(colors, { poleHeight: tile.isLegendary ? 1.75 : 1.35, cellSize: 0.08 });
       flag.position.set(-0.55, 0.18, -0.55);
       flagGroups.push(flag);
@@ -578,6 +560,8 @@
       }
       if (state.theme === 'pokemon' && tile.pokeKey) {
         tile.name = stageName(tile.pokeKey, tile.tier);
+      }
+      {
         const label = group.children[1].children[0];
         label.material.map.dispose();
         label.material.map = makeLabelSprite(tile.name, tile.colorHex).material.map;
@@ -615,7 +599,7 @@
         card.innerHTML = `
           <div class="p-head"><strong>${p.name}</strong><span>${p.isBot ? 'AI' : '인간'}</span></div>
           <div class="p-gold">${p.gold.toLocaleString()}G</div>
-          <div class="p-meta">위치 #${p.pos} · 구역 ${owned.length} · 전설 ${legCount}${p.pendingFlight ? ' · 비행대기' : ''}</div>
+          <div class="p-meta">위치 #${p.pos} · 구역 ${owned.length}${state.theme === 'pokemon' ? ` · 전설 ${legCount}` : ''}${p.pendingFlight ? ' · 비행대기' : ''}</div>
         `;
         bar.appendChild(card);
       });
@@ -879,7 +863,7 @@
         title = '각성시키기'; cost = Math.round(tile.price * 0.8);
         apply = () => { tile.tier = 3; tile.awakened = true; tile.name = tile.awakenedName; };
       } else if (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3) {
-        title = state.theme === 'pokemon' ? '진화시키기' : '건물 올리기'; cost = Math.round(tile.price * 0.6);
+        title = state.theme === 'pokemon' ? '진화시키기' : `${['빌딩', '호텔', '랜드마크'][tile.tier]} 올리기`; cost = Math.round(tile.price * 0.6);
         apply = () => { tile.tier += 1; };
       } else return null;
       if (p.gold < cost) return null;
