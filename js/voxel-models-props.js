@@ -28,3 +28,21 @@
   L.hotel = tower(7, 12, '#fecaca', '#b91c1c');
   L.landmark = tower(5, 18, '#fde68a', '#f59e0b');
 })();
+
+// 포켓몬 테마 중앙: 챔피언 트로피
+(function () {
+  // 높이별 반지름: 받침 → 기둥 → 컵
+  const R = [7, 7, 7, 5, 5, 3, 2, 2, 2, 2, 2, 3, 4, 6, 7, 8, 8, 9, 9, 9, 9, 10, 10, 10];
+  const v = [];
+  R.forEach((r, y) => {
+    for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) {
+      const d = Math.hypot(x, z);
+      if (d > r + 0.3 || (y > 15 && d < r - 1.5)) continue;
+      v.push([x, y, z, y < 3 ? 1 : (y === 20 ? 2 : 0)]);
+    }
+  });
+  for (let y = 14; y <= 21; y++) for (const x of [10, 11, 12]) {
+    if (x === 12 || y === 14 || y === 21) v.push([x, y, 0, 0], [-x, y, 0, 0]);
+  }
+  window.VOXEL_LANDMARKS.center_trophy = { scale: 0.095, palette: ['#facc15', '#7f1d1d', '#fef08a'], voxels: v };
+})();

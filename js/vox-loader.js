@@ -30,6 +30,7 @@
   function targetWidth(group, key) {
     if (group === 'pokemon') return 0.75 + 0.12 * (Number(key.split('_').pop()) || 0);
     if (group === 'legendaries') return key.endsWith('_base') ? 0.95 : 1.2;
+    if (key === 'center_trophy') return 2.4;
     return ['house', 'building', 'hotel', 'landmark'].includes(key) ? 0.55 : 1.0;
   }
 
