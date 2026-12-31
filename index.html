@@ -13,8 +13,6 @@
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #f59e0b;
-      --danger: #ef4444;
-      --ok: #22c55e;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -133,7 +131,7 @@
       padding: 16px;
     }
     .modal-card {
-      width: min(440px, 95vw);
+      width: min(400px, 95vw);
       background: #0f172a;
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -172,7 +170,7 @@
       </div>
       <div id="players-bar"></div>
       <div class="row" style="margin-top:8px;">
-        <button class="secondary" id="btn-new-game">새 게임 (테마 선택)</button>
+        <button class="secondary" id="btn-new-game">새 게임</button>
         <button class="secondary" id="btn-pay-escape" style="display:none;">탈출 벌금 200G</button>
         <span id="debug-badge" class="badge" style="display:none;background:rgba(245,158,11,0.18);color:#fcd34d;">
           DEBUG: Alt+1 공중날기 / Alt+2 잠만보 / Alt+3 전설
@@ -182,7 +180,7 @@
     <div class="panel" id="log-box"></div>
   </div>
 
-  <div id="flight-banner">✈ 공중날기 / 세계여행 티켓 활성: 이동할 보드 타일을 클릭하세요</div>
+  <div id="flight-banner">공중날기 / 세계여행 티켓 활성: 이동할 보드 타일을 클릭하세요</div>
 
   <div id="controls">
     <button id="btn-roll" disabled>주사위 굴리기</button>
@@ -192,23 +190,20 @@
 
   <div id="modal-backdrop">
     <div class="modal-card">
-      <h2>새 게임 설정</h2>
-      <div style="font-size:13px;color:var(--muted);line-height:1.5;">
-        테마는 게임 시작 시에만 결정되며 진행 중에는 변경할 수 없습니다. 모든 화폐는 <strong>골드(G)</strong>로 통일됩니다.
-      </div>
+      <h2>새 게임</h2>
       <label class="field">
-        테마 선택
+        테마
         <select id="setup-theme">
-          <option value="pokemon">⚡ 포켓몬 메가진화 (태초마을 · 잠만보 막기 · 포켓몬센터 · 공중날기)</option>
-          <option value="world">🌍 세계 도시 여행 (출발지 · 무인도 · 휴식처 · 세계여행)</option>
+          <option value="world">세계여행</option>
+          <option value="pokemon">포켓몬스터</option>
         </select>
       </label>
       <label class="field">
-        플레이어 수
-        <select id="setup-players">
-          <option value="2">2인 대전</option>
-          <option value="3">3인 대전</option>
-          <option value="4">4인 대전</option>
+        대전 모드
+        <select id="setup-mode">
+          <option value="solo_ai">1인 + AI 봇 3명</option>
+          <option value="duo_ai">2인 + AI 봇 2명</option>
+          <option value="pass_play">로컬 대전 (봇 없음)</option>
         </select>
       </label>
       <button id="btn-start-game">게임 시작</button>
@@ -222,11 +217,11 @@
     const CORNER_LOCK = 8;
     const CORNER_REST = 16;
     const CORNER_FLIGHT = 24;
-    const LEGENDARY_INDICES = new Set([7, 9, 15, 17, 23, 25, 31, 1].filter((_, i) => [0, 2, 4, 6].includes(i))); // 7, 15, 23, 31
+    const BOT_DELAY_MS = 550;
 
     const THEMES = {
       pokemon: {
-        label: '포켓몬 메가진화',
+        label: '포켓몬스터',
         corners: { 0: '태초마을', 8: '잠만보 막기', 16: '포켓몬센터', 24: '공중날기' },
         labName: '오박사 연구소',
         legendaries: {
@@ -238,7 +233,7 @@
         colors: ['#16a34a', '#dc2626', '#2563eb', '#9333ea', '#ca8a04', '#0891b2', '#db2777', '#4f46e5']
       },
       world: {
-        label: '세계 도시 여행',
+        label: '세계여행',
         corners: { 0: '출발지', 8: '무인도', 16: '휴식처', 24: '세계여행' },
         labName: '황금열쇠',
         legendaries: {
@@ -253,7 +248,8 @@
 
     const state = {
       phase: 'NEW_GAME_SETUP', // NEW_GAME_SETUP | IDLE | ROLLING | MOVING | FLIGHT_SELECT | FLYING | RESOLVING
-      theme: 'pokemon',
+      theme: 'world',
+      mode: 'solo_ai',
       turn: 0,
       doublesStreak: 0,
       players: [],
@@ -289,6 +285,14 @@
     const tileMeshes = [];
     const playerMeshes = [];
     let activeFlightAnim = null;
+    let botTimer = null;
+
+    function clearBotTimer() {
+      if (botTimer) {
+        clearTimeout(botTimer);
+        botTimer = null;
+      }
+    }
 
     function logEvent(msg) {
       const box = document.getElementById('log-box');
@@ -315,7 +319,6 @@
     }
 
     function tileCoords(i) {
-      // 9x9 대칭 32칸 (0: 남동/출발, 8: 남서/잠만보, 16: 북서/센터, 24: 북동/공중날기)
       const side = Math.floor(i / 8);
       const step = i % 8;
       const half = 6.8;
@@ -356,7 +359,7 @@
       return plane;
     }
 
-    function buildTileModel(tile, themeKey) {
+    function buildTileModel(tile) {
       const builder = window.VoxelBuilder;
       const landmarks = window.VOXEL_LANDMARKS || {};
       const legendaries = window.VOXEL_LEGENDARIES || {};
@@ -468,7 +471,6 @@
       tileMeshes.length = 0;
       playerMeshes.length = 0;
 
-      const cfg = THEMES[state.theme];
       state.tiles = createTilesData(state.theme);
 
       const deck = new THREE.Mesh(
@@ -500,7 +502,7 @@
         labelHolder.add(label);
         group.add(labelHolder);
 
-        const model = buildTileModel(tile, state.theme);
+        const model = buildTileModel(tile);
         if (model) group.add(model);
 
         group.traverse(child => { child.userData.tileIndex = tile.index; });
@@ -550,12 +552,12 @@
       state.players.forEach((p, i) => {
         const chip = document.createElement('div');
         chip.className = 'p-chip' + (i === state.turn % state.players.length && state.phase !== 'NEW_GAME_SETUP' ? ' active' : '');
-        chip.textContent = `${p.name}: ${p.gold}G (칸 #${p.pos}${p.pendingFlight ? ' · ✈대기' : ''})`;
+        chip.textContent = `${p.name}${p.isBot ? ' [AI]' : ''}: ${p.gold}G (칸 #${p.pos}${p.pendingFlight ? ' · 비행대기' : ''})`;
         bar.appendChild(chip);
       });
 
       if (state.phase === 'NEW_GAME_SETUP') {
-        document.getElementById('status-text').textContent = '새 게임 설정 대기 중';
+        document.getElementById('status-text').textContent = '새 게임 대기 중';
         document.getElementById('btn-roll').disabled = true;
         document.getElementById('btn-buy').disabled = true;
         document.getElementById('btn-cancel-flight').style.display = 'none';
@@ -565,42 +567,21 @@
 
       const p = currentPlayer();
       const tile = state.tiles[p.pos];
-      const flightMode = state.phase === 'FLIGHT_SELECT';
+      const flightMode = state.phase === 'FLIGHT_SELECT' && !p.isBot;
 
       document.getElementById('status-text').textContent =
-        `${p.name} 턴 | ${tile.name} (#${p.pos}) | 상태: ${state.phase}`;
-      document.getElementById('btn-roll').disabled = state.phase !== 'IDLE';
+        `${p.name}${p.isBot ? ' (AI)' : ''} 턴 | ${tile.name} (#${p.pos}) | 상태: ${state.phase}`;
+      document.getElementById('btn-roll').disabled = state.phase !== 'IDLE' || p.isBot;
       document.getElementById('btn-cancel-flight').style.display = flightMode ? 'inline-block' : 'none';
-      document.getElementById('btn-pay-escape').style.display = (p.jailTurns > 0 && state.phase === 'IDLE') ? 'inline-block' : 'none';
+      document.getElementById('btn-pay-escape').style.display =
+        (p.jailTurns > 0 && state.phase === 'IDLE' && !p.isBot) ? 'inline-block' : 'none';
 
-      const canBuyOrUpgrade = state.phase === 'IDLE' && !tile.isCorner && !tile.isLab && (
+      const canBuyOrUpgrade = state.phase === 'IDLE' && !p.isBot && !tile.isCorner && !tile.isLab && (
         (tile.ownerId === null && p.gold >= tile.price) ||
         (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3 && p.gold >= Math.round(tile.price * 0.6)) ||
         (tile.ownerId === p.id && tile.isLegendary && !tile.awakened && p.gold >= Math.round(tile.price * 0.8))
       );
       document.getElementById('btn-buy').disabled = !canBuyOrUpgrade;
-    }
-
-    function startPlayerTurn() {
-      const p = currentPlayer();
-      if (p.pendingFlight) {
-        state.phase = 'FLIGHT_SELECT';
-        setFlightHighlight(true);
-        logEvent(`${p.name}님: 공중날기/세계여행 티켓 사용! 이동할 타일을 클릭하세요.`);
-      } else {
-        state.phase = 'IDLE';
-        setFlightHighlight(false);
-      }
-      syncUI();
-    }
-
-    function finishTurn(grantExtraTurn = false) {
-      setFlightHighlight(false);
-      if (!grantExtraTurn) {
-        state.doublesStreak = 0;
-        state.turn = (state.turn + 1) % state.players.length;
-      }
-      startPlayerTurn();
     }
 
     function hasMonopoly(ownerId, groupIdx) {
@@ -611,6 +592,97 @@
     function legendaryMultiplier(ownerId) {
       const count = state.tiles.filter(t => t.isLegendary && t.ownerId === ownerId).length;
       return [1, 1, 1.5, 2.2, 3][count] || 1;
+    }
+
+    function chooseFlightTargetForBot(player) {
+      let bestIdx = -1;
+      let bestScore = -1;
+      for (const tile of state.tiles) {
+        if (tile.index === player.pos || tile.isCorner || tile.isLab) continue;
+        let score = 0;
+        if (tile.ownerId === null) {
+          score = tile.price + (tile.isLegendary ? 600 : 0);
+          if (hasMonopoly(player.id, tile.groupIdx)) score += 350;
+        } else if (tile.ownerId === player.id && !tile.awakened && tile.isLegendary) {
+          score = 450;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = tile.index;
+        }
+      }
+      return bestIdx !== -1 ? bestIdx : (player.pos + 8) % TILE_COUNT;
+    }
+
+    function scheduleBotTurnIfNeeded() {
+      clearBotTimer();
+      if (state.phase === 'NEW_GAME_SETUP' || state.phase === 'FLYING' || state.phase === 'ROLLING') return;
+
+      const p = currentPlayer();
+      if (!p?.isBot) return;
+
+      document.getElementById('btn-roll').disabled = true;
+      document.getElementById('btn-buy').disabled = true;
+
+      botTimer = setTimeout(() => {
+        const cur = currentPlayer();
+        if (!cur?.isBot) return;
+
+        if (state.phase === 'FLIGHT_SELECT') {
+          const targetIdx = chooseFlightTargetForBot(cur);
+          cur.pendingFlight = false;
+          state.phase = 'FLYING';
+          setFlightHighlight(false);
+          syncUI();
+          animateFlight(cur, targetIdx, () => resolveArrival(cur, targetIdx, false));
+          return;
+        }
+
+        if (state.phase === 'IDLE') {
+          const tile = state.tiles[cur.pos];
+          if (tile && !tile.isCorner && !tile.isLab) {
+            const canBuy = tile.ownerId === null && cur.gold >= tile.price;
+            const canAwaken = tile.ownerId === cur.id && tile.isLegendary && !tile.awakened && cur.gold >= Math.round(tile.price * 0.8);
+            const canUpgrade = tile.ownerId === cur.id && !tile.isLegendary && tile.tier < 3 && cur.gold >= Math.round(tile.price * 0.6);
+            if (canBuy || canAwaken || canUpgrade) {
+              buyOrUpgrade();
+              botTimer = setTimeout(() => {
+                if (state.phase === 'IDLE' && currentPlayer()?.isBot) rollDice();
+              }, BOT_DELAY_MS);
+              return;
+            }
+          }
+          if (cur.jailTurns >= 2 && cur.gold >= ESCAPE_FINE_G + 400) {
+            cur.gold -= ESCAPE_FINE_G;
+            cur.jailTurns = 0;
+            logEvent(`${cur.name} (AI) 탈출 벌금 ${ESCAPE_FINE_G}G 지불`);
+          }
+          rollDice();
+        }
+      }, BOT_DELAY_MS);
+    }
+
+    function startPlayerTurn() {
+      const p = currentPlayer();
+      if (p.pendingFlight) {
+        state.phase = 'FLIGHT_SELECT';
+        setFlightHighlight(!p.isBot);
+        logEvent(`${p.name}${p.isBot ? ' (AI)' : ''}님: 비행 티켓 사용 대기`);
+      } else {
+        state.phase = 'IDLE';
+        setFlightHighlight(false);
+      }
+      syncUI();
+      scheduleBotTurnIfNeeded();
+    }
+
+    function finishTurn(grantExtraTurn = false) {
+      setFlightHighlight(false);
+      if (!grantExtraTurn) {
+        state.doublesStreak = 0;
+        state.turn = (state.turn + 1) % state.players.length;
+      }
+      startPlayerTurn();
     }
 
     function animateFlight(player, targetIdx, onDone) {
@@ -644,26 +716,26 @@
 
       if (passedStart) {
         p.gold += START_BONUS_G;
-        logEvent(`${p.name}님 출발지 경유 보너스 +${START_BONUS_G}G`);
+        logEvent(`${p.name}님 출발지 경유 +${START_BONUS_G}G`);
       }
 
       const tile = state.tiles[targetIdx];
       if (targetIdx === CORNER_FLIGHT) {
         p.pendingFlight = true;
-        logEvent(`${p.name}님이 [${tile.name}]에 도착했습니다. 다음 턴에 목적지를 선택합니다.`);
+        logEvent(`${p.name}님이 [${tile.name}] 도착 — 다음 턴 목적지 선택`);
         finishTurn(false);
         return;
       }
       if (targetIdx === CORNER_LOCK) {
         p.jailTurns = 3;
-        logEvent(`${p.name}님이 [${tile.name}]에 갇혔습니다. (더블 탈출 또는 200G)`);
+        logEvent(`${p.name}님이 [${tile.name}]에 갇혔습니다.`);
         finishTurn(false);
         return;
       }
       if (tile.isLab) {
         const delta = (Math.random() < 0.5 ? -1 : 1) * 200;
         p.gold = Math.max(0, p.gold + delta);
-        logEvent(`${p.name}님 [${tile.name}] 이벤트: ${delta >= 0 ? '+' : ''}${delta}G`);
+        logEvent(`${p.name}님 [${tile.name}]: ${delta >= 0 ? '+' : ''}${delta}G`);
         finishTurn(grantExtraTurn);
         return;
       }
@@ -676,7 +748,7 @@
         const paid = Math.min(p.gold, fee);
         p.gold -= paid;
         owner.gold += paid;
-        logEvent(`${p.name}님 → ${owner.name}님 통행료 ${paid}G (${tile.name})`);
+        logEvent(`${p.name} → ${owner.name} 통행료 ${paid}G (${tile.name})`);
       }
 
       finishTurn(grantExtraTurn);
@@ -691,12 +763,12 @@
       const d1 = 1 + Math.floor(Math.random() * 6);
       const d2 = 1 + Math.floor(Math.random() * 6);
       const isDouble = d1 === d2;
-      document.getElementById('dice-text').textContent = `주사위: ${d1} + ${d2}${isDouble ? ' (더블!)' : ''}`;
+      document.getElementById('dice-text').textContent = `주사위: ${d1} + ${d2}${isDouble ? ' (더블)' : ''}`;
 
       if (p.jailTurns > 0) {
         if (isDouble) {
           p.jailTurns = 0;
-          logEvent(`${p.name}님 더블 탈출 성공!`);
+          logEvent(`${p.name}님 더블 탈출 성공`);
         } else {
           p.jailTurns -= 1;
           logEvent(`${p.name}님 탈출 실패 (남은 턴: ${p.jailTurns})`);
@@ -709,8 +781,8 @@
       if (isDouble) {
         state.doublesStreak += 1;
         if (state.doublesStreak >= 3) {
-          logEvent(`${p.name}님 3연속 더블로 감금!`);
           p.jailTurns = 3;
+          logEvent(`${p.name}님 3연속 더블로 감금`);
           resolveArrival(p, CORNER_LOCK, false);
           return;
         }
@@ -732,7 +804,7 @@
       if (tile.ownerId === null && p.gold >= tile.price) {
         p.gold -= tile.price;
         tile.ownerId = p.id;
-        logEvent(`${p.name}님이 [${tile.name}]을(를) ${tile.price}G에 매입했습니다.`);
+        logEvent(`${p.name}님 [${tile.name}] 매입 (-${tile.price}G)`);
       } else if (tile.ownerId === p.id && tile.isLegendary && !tile.awakened) {
         const cost = Math.round(tile.price * 0.8);
         if (p.gold >= cost) {
@@ -740,7 +812,7 @@
           tile.awakened = true;
           tile.name = tile.awakenedName;
           rebuildBoard();
-          logEvent(`${p.name}님이 [${tile.name}] 각성에 성공했습니다!`);
+          logEvent(`${p.name}님 [${tile.name}] 각성 (-${cost}G)`);
         }
       } else if (tile.ownerId === p.id && !tile.isLegendary && tile.tier < 3) {
         const cost = Math.round(tile.price * 0.6);
@@ -748,7 +820,7 @@
           p.gold -= cost;
           tile.tier += 1;
           rebuildBoard();
-          logEvent(`${p.name}님이 [${tile.name}]을(를) ${tile.tier}단계로 강화했습니다.`);
+          logEvent(`${p.name}님 [${tile.name}] ${tile.tier}단계 강화 (-${cost}G)`);
         }
       }
       syncUI();
@@ -767,7 +839,9 @@
     }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (state.phase !== 'FLIGHT_SELECT') return;
+      const p = currentPlayer();
+      if (state.phase !== 'FLIGHT_SELECT' || !p || p.isBot) return;
+
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -776,7 +850,6 @@
       const hits = raycaster.intersectObjects(tileMeshes, true);
       for (const h of hits) {
         const targetIdx = resolveTileIndex(h.object);
-        const p = currentPlayer();
         if (targetIdx !== null && targetIdx !== p.pos) {
           p.pendingFlight = false;
           state.phase = 'FLYING';
@@ -788,27 +861,48 @@
       }
     });
 
+    function buildPlayersForMode(mode) {
+      if (mode === 'solo_ai') {
+        return [
+          { id: 0, name: 'P1', isBot: false, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+          { id: 1, name: '봇1', isBot: true, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+          { id: 2, name: '봇2', isBot: true, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+          { id: 3, name: '봇3', isBot: true, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }
+        ];
+      }
+      if (mode === 'duo_ai') {
+        return [
+          { id: 0, name: 'P1', isBot: false, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+          { id: 1, name: 'P2', isBot: false, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+          { id: 2, name: '봇1', isBot: true, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+          { id: 3, name: '봇2', isBot: true, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }
+        ];
+      }
+      return [
+        { id: 0, name: 'P1', isBot: false, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 },
+        { id: 1, name: 'P2', isBot: false, gold: 2500, pos: 0, pendingFlight: false, jailTurns: 0 }
+      ];
+    }
+
     document.getElementById('btn-start-game').addEventListener('click', () => {
+      clearBotTimer();
+      activeFlightAnim = null;
       const theme = document.getElementById('setup-theme').value;
-      const count = Number(document.getElementById('setup-players').value);
+      const mode = document.getElementById('setup-mode').value;
       state.theme = theme;
+      state.mode = mode;
       state.turn = 0;
       state.doublesStreak = 0;
-      state.players = Array.from({ length: count }, (_, id) => ({
-        id,
-        name: `P${id + 1}`,
-        gold: 2500,
-        pos: 0,
-        pendingFlight: false,
-        jailTurns: 0
-      }));
+      state.players = buildPlayersForMode(mode);
       document.getElementById('modal-backdrop').style.display = 'none';
       rebuildBoard();
-      logEvent(`새 게임 시작: [${THEMES[theme].label}] (${count}인)`);
+      logEvent(`새 게임 시작: ${THEMES[theme].label} (${document.getElementById('setup-mode').selectedOptions[0].textContent})`);
       startPlayerTurn();
     });
 
     document.getElementById('btn-new-game').addEventListener('click', () => {
+      clearBotTimer();
+      activeFlightAnim = null;
       state.phase = 'NEW_GAME_SETUP';
       setFlightHighlight(false);
       document.getElementById('modal-backdrop').style.display = 'flex';
@@ -817,19 +911,20 @@
 
     document.getElementById('btn-pay-escape').addEventListener('click', () => {
       const p = currentPlayer();
-      if (p.jailTurns <= 0 || p.gold < ESCAPE_FINE_G) return;
+      if (!p || p.isBot || p.jailTurns <= 0 || p.gold < ESCAPE_FINE_G) return;
       p.gold -= ESCAPE_FINE_G;
       p.jailTurns = 0;
-      logEvent(`${p.name}님이 ${ESCAPE_FINE_G}G를 내고 탈출했습니다.`);
+      logEvent(`${p.name}님 탈출 벌금 ${ESCAPE_FINE_G}G 지불`);
       syncUI();
     });
 
     document.getElementById('btn-cancel-flight').addEventListener('click', () => {
       const p = currentPlayer();
+      if (!p || p.isBot) return;
       p.pendingFlight = false;
       setFlightHighlight(false);
       state.phase = 'IDLE';
-      logEvent(`${p.name}님이 비행 티켓 사용을 취소했습니다.`);
+      logEvent(`${p.name}님 비행 티켓 취소`);
       syncUI();
     });
 
@@ -839,6 +934,7 @@
     window.addEventListener('keydown', (e) => {
       if (!state.debug || state.phase === 'NEW_GAME_SETUP' || !e.altKey) return;
       const p = currentPlayer();
+      if (!p || p.isBot) return;
       if (e.code === 'Digit1') {
         p.pendingFlight = false;
         resolveArrival(p, CORNER_FLIGHT, false);
