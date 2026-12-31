@@ -19,7 +19,7 @@
       v.push([x, h, z, 1]);
       if (x > 0 && x < w - 1 && z > 0 && z < w - 1) v.push([x, h + 1, z, 1]);
     }
-    return { scale: 0.07, yOffset: 0.18, palette: [wall, roof, '#38bdf8'], voxels: v };
+    return { scale: 0.07, yOffset: 0.18, tint: true, palette: [wall, roof, '#38bdf8'], voxels: v };
   }
   L.monster_ball = ball('#ef4444');
   L.master_ball = ball('#7c3aed');
