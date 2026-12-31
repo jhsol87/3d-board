@@ -386,7 +386,7 @@
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(0, 0, 256, 96);
       ctx.fillStyle = colorGroupHex || '#38bdf8';
-      ctx.fillRect(0, 0, 256, 18);
+      ctx.fillRect(0, 0, 256, 28);
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 30px sans-serif';
       ctx.textAlign = 'center';
@@ -463,11 +463,17 @@
         if (corner) return build(corner);
         if (tile.isLab) return build(L.oak_lab);
         if (tile.ownerId === null) return build(tile.isLegendary ? L.master_ball : L.monster_ball);
+        const owned = new THREE.Group();
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 1.56),
+          new THREE.MeshStandardMaterial({ color: PLAYER_COLORS[tile.ownerId], emissive: PLAYER_COLORS[tile.ownerId], emissiveIntensity: 0.3 }));
+        plate.position.y = 0.17;
+        owned.add(plate);
+        const withPlate = def => { owned.add(build(def)); return owned; };
         if (tile.isLegendary) {
           const d = window.VOXEL_LEGENDARIES;
-          return build(tile.tier < 3 ? d[`${tile.legKey}_base`] : (d[`${tile.legKey}_primal`] || d[`${tile.legKey}_mega`]));
+          return withPlate(tile.tier < 3 ? d[`${tile.legKey}_base`] : (d[`${tile.legKey}_primal`] || d[`${tile.legKey}_mega`]));
         }
-        return build(window.VOXEL_POKEMON[`${tile.pokeKey}_${tile.tier}`]);
+        return withPlate(window.VOXEL_POKEMON[`${tile.pokeKey}_${tile.tier}`]);
       }
 
       // 세계여행: 미소유는 빈 칸, 소유하면 국기 + tier만큼 건물 적층
@@ -497,7 +503,7 @@
       state.tiles = createTilesData(state.theme);
 
       const deck = new THREE.Mesh(
-        new THREE.BoxGeometry(15.6, 0.3, 15.6),
+        new THREE.BoxGeometry(18, 0.3, 18),
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
       );
       deck.position.y = -0.22;
@@ -519,9 +525,10 @@
         group.add(base);
 
         const labelHolder = new THREE.Group();
-        labelHolder.rotation.y = edgeLabelRotationY(tile.index);
+        const sideTile = Math.abs(x) > Math.abs(z);
+        labelHolder.rotation.y = sideTile ? Math.sign(x) * Math.PI / 2 : 0;
         const label = makeLabelSprite(tile.name, tile.colorHex);
-        label.position.set(0, 0.19, 0);
+        label.position.set(0, -0.05, 1.12);
         labelHolder.add(label);
         group.add(labelHolder);
 
@@ -566,7 +573,8 @@
       {
         const label = group.children[1].children[0];
         label.material.map.dispose();
-        label.material.map = makeLabelSprite(tile.name, tile.colorHex).material.map;
+        const band = tile.ownerId === null ? tile.colorHex : '#' + PLAYER_COLORS[tile.ownerId].toString(16).padStart(6, '0');
+        label.material.map = makeLabelSprite(tile.name, band).material.map;
       }
       const next = buildTileModel(tile);
       if (next) group.add(next);
