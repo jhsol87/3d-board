@@ -175,6 +175,29 @@
     #card .back { background: #b45309; border: 4px solid #fde68a; font-size: 64px; }
     #card .front { background: #fffbeb; color: #0f172a; border: 4px solid #f59e0b; transform: rotateY(180deg); font-weight: 800; }
     @keyframes draw { 0% { transform: translateY(0) rotateY(0); } 45% { transform: translateY(-34px) rotateY(0) scale(1.08); } 100% { transform: translateY(-20px) rotateY(180deg); } }
+    #btn-log { display: none; }
+    @media (max-width: 760px), (max-height: 500px) {
+      #status-panel { top: calc(6px + env(safe-area-inset-top, 0px)); left: 6px; right: 6px; width: auto; padding: 6px; }
+      #status-panel .row, #status-text { display: none; }
+      #players-bar { grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 0; }
+      #players-bar > * { padding: 3px 6px; font-size: 11px; }
+      #players-bar .p-meta { display: none; }
+      #menu { top: auto; right: auto; left: 8px; bottom: 8px; gap: 4px; }
+      #menu button { padding: 6px 8px; font-size: 12px; }
+      #btn-log { display: inline-block; }
+      #log-box { display: none; bottom: 52px; left: 8px; width: 220px; max-height: 30vh; font-size: 11px; }
+      body.show-log #log-box { display: block; }
+      #controls { right: 8px; bottom: 56px; }
+      #btn-roll { width: 88px; height: 88px; border-width: 4px; }
+      #btn-roll svg { width: 68px; }
+      #banner { font-size: 26px; padding: 8px 18px; }
+      .modal-card { max-height: 88vh; overflow-y: auto; }
+    }
+    @media (max-height: 500px) and (min-width: 600px) {
+      #status-panel { right: auto; width: 150px; }
+      #players-bar { grid-template-columns: 1fr; }
+      #controls { bottom: 10px; }
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -183,6 +206,7 @@
   <script src="./js/voxel-models-legendaries.js?v=5"></script>
   <script src="./js/voxel-models-pokemon.js?v=5"></script>
   <script src="./js/voxel-models-props.js?v=7"></script>
+  <script src="./js/sound.js"></script>
   <script src="./js/flags.js?v=9"></script>
   <script src="./js/vox-manifest.js?v=5"></script>
   <script src="./js/vox-loader.js?v=5"></script>
@@ -195,7 +219,7 @@
       <div id="players-bar"></div>
       <span id="debug-badge" class="badge" style="display:none;">DEBUG: Alt+1 비행 / Alt+2 감금 / Alt+3</span>
     </div>
-    <div id="menu"><button class="secondary" id="btn-new-game">새 게임</button><button class="secondary" id="btn-end">게임 종료</button></div>
+    <div id="menu"><button class="secondary" id="btn-new-game">새 게임</button><button class="secondary" id="btn-end">게임 종료</button><button class="secondary" id="btn-sound">🔊</button><button class="secondary" id="btn-log">📜</button></div>
     <div class="panel" id="log-box"></div>
   </div>
   <div id="banner"></div>
@@ -735,6 +759,45 @@
       }, BOT_DELAY_MS);
     }
 
+    // 같은 색 3칸 = 2배, 한 줄 6칸(두 색) = 3배
+    function monopolyMult(ownerId, groupIdx) {
+      if (hasMonopoly(ownerId, groupIdx ^ 1) && hasMonopoly(ownerId, groupIdx)) return 3;
+      return hasMonopoly(ownerId, groupIdx) ? 2 : 1;
+    }
+
+    // 독점 띠를 다시 그리고, 새로 완성된 독점 문구를 돌려줌
+    const monoGroup = new THREE.Group();
+    scene.add(monoGroup);
+    let monoSeen = new Set();
+    function updateMonopoly() {
+      disposeGroup(monoGroup);
+      const now = new Set(), fresh = [];
+      for (let g = 0; g < 8; g++) {
+        const tiles = state.tiles.filter(t => t.groupIdx === g && !t.isCorner && !t.isLab && !t.isLegendary);
+        const owner = tiles.length ? tiles[0].ownerId : null;
+        if (owner === null || !hasMonopoly(owner, g)) continue;
+        const line = monopolyMult(owner, g) === 3;
+        const key = line ? `${owner}:line${g >> 1}` : `${owner}:group${g}`;
+        const name = currentPlayerName(owner);
+        if (!now.has(key) && !monoSeen.has(key)) {
+          fresh.push(line ? `${name} 한 줄 6칸 독점! 통행료 3배` : `${name} [${tiles.map(t => t.baseName).join(', ')}] 독점! 통행료 2배`);
+        }
+        now.add(key);
+        const a = tileCoords(tiles[0].index), b = tileCoords(tiles[tiles.length - 1].index);
+        const flat = Math.abs(a[1] - b[1]) < 0.01;
+        const len = Math.hypot(a[0] - b[0], a[1] - b[1]) + 1.5;
+        const color = line ? 0xfacc15 : PLAYER_COLORS[owner];
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(flat ? len : 0.22, 0.16, flat ? 0.22 : len), new THREE.MeshBasicMaterial({ color }));
+        const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+        bar.position.set(flat ? x : x - Math.sign(x) * 0.95, 0.2, flat ? z - Math.sign(z) * 0.95 : z);
+        monoGroup.add(bar);
+      }
+      monoSeen = now;
+      window.Sound.setTense(now.size > 0);
+      return fresh;
+    }
+    const currentPlayerName = id => state.players[id].name;
+
     function startPlayerTurn() {
       const p = currentPlayer();
       if (p.pendingFlight) {
@@ -746,12 +809,26 @@
         setFlightHighlight(false);
       }
       syncUI();
-      if (state.phase === 'IDLE') askEscape(p);
-      scheduleBotTurnIfNeeded();
+      if (p.isBot) { scheduleBotTurnIfNeeded(); return; }
+      const phase = state.phase;
+      state.phase = 'DECIDE';
+      openModal(`${p.name} 차례!`, '준비되면 눌러 주세요', '시작', null,
+        () => { state.phase = phase; syncUI(); if (phase === 'IDLE') askEscape(p); });
+      window.Sound.play('turn');
+      syncUI();
     }
 
     function finishTurn(grantExtraTurn = false) {
       setFlightHighlight(false);
+      const fresh = updateMonopoly();
+      if (fresh.length) {
+        state.phase = 'DECIDE';
+        openModal('👑 독점 완성', fresh.join(' / '), '확인', null, () => { clearBotTimer(); finishTurn(grantExtraTurn); });
+        window.Sound.play('monopoly');
+        syncUI();
+        if (currentPlayer().isBot) botTimer = setTimeout(() => answerAction(true), 3000);
+        return;
+      }
       if (!grantExtraTurn) {
         state.doublesStreak = 0;
       }
@@ -856,11 +933,13 @@
         mesh.rotation.y = Math.atan2(to[0] - from[0], to[1] - from[1]);
         mesh.position.set(from[0] + (to[0] - from[0]) * t, PIECE_Y + Math.sin(Math.PI * t) * height, from[1] + (to[1] - from[1]) * t);
         if (t < 1) return;
+        if (height < 2) window.Sound.play('hop');
         from = to; start = now; i += 1;
         if (i === path.length) { activeFlightAnim = null; mesh.rotation.y = 0; onDone(); }
       };
     }
     function animateFlight(player, targetIdx, onDone) {
+      window.Sound.play('flight');
       animateJumps(player, [targetIdx], 1100, 3.6, onDone);
     }
 
@@ -890,7 +969,7 @@
       }
       if (!tile.isCorner && tile.ownerId !== null && tile.ownerId !== p.id) {
         const owner = state.players[tile.ownerId];
-        const mult = tile.isLegendary ? legendaryMultiplier(owner.id) : (hasMonopoly(owner.id, tile.groupIdx) ? 2 : 1);
+        const mult = tile.isLegendary ? legendaryMultiplier(owner.id) : monopolyMult(owner.id, tile.groupIdx);
         const fee = Math.round(tile.toll * TOLL_MULT[tile.tier] * mult);
         raiseFunds(p, fee, () => {
           const paid = Math.min(p.gold, fee);
@@ -932,6 +1011,7 @@
         x: i ? 0.7 : -0.7
       }));
       const button = document.getElementById('btn-roll');
+      window.Sound.play('dice');
       button.classList.add('fired');
       setTimeout(() => button.classList.remove('fired'), 250);
       const start = performance.now();
@@ -1104,6 +1184,7 @@
       document.getElementById('action-desc').style.display = 'none';
       const stage = document.getElementById('card-stage');
       stage.style.display = 'block';
+      window.Sound.play('card');
       const card = document.getElementById('card');
       card.querySelector('.back').textContent = state.theme === 'pokemon' ? '🔬' : '🔑';
       card.querySelector('.front').textContent = `${p.name}: ${text} ${delta > 0 ? '+' : ''}${delta}G`;
@@ -1205,6 +1286,7 @@
     limitBots();
 
     document.getElementById('btn-start-game').addEventListener('click', async () => {
+      window.Sound.init();
       await window.VoxLoader.ready;
       gameStarted = true;
       clearBotTimer(); activeFlightAnim = null; activeDiceAnim = null; closeAction(); dice.forEach(d => d.visible = false);
@@ -1281,8 +1363,18 @@
       else if (e.code === 'Digit3') resolveArrival(p, 7, false);
     });
 
+    // 세로·작은 화면에서는 보드 전체가 보이도록 축소
+    function fitCamera() {
+      camera.aspect = innerWidth / innerHeight;
+      camera.zoom = Math.min(1, camera.aspect / 1.15);
+      camera.updateProjectionMatrix();
+    }
+    fitCamera();
+    document.getElementById('btn-sound').addEventListener('click', e => { e.target.textContent = window.Sound.toggle() ? '🔇' : '🔊'; });
+    document.getElementById('btn-log').addEventListener('click', () => document.body.classList.toggle('show-log'));
+
     window.addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+      fitCamera(); renderer.setSize(innerWidth, innerHeight);
     });
 
     syncUI();
