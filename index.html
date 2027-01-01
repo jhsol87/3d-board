@@ -208,6 +208,7 @@
   <script src="./js/voxel-models-props.js?v=11"></script>
   <script src="./js/sound.js"></script>
   <script src="./js/voxel-models-cities.js"></script>
+  <script src="./js/poke-sprites.js"></script>
   <script src="./js/flags.js?v=10"></script>
   <script src="./js/vox-manifest.js?v=11"></script>
   <script src="./js/vox-loader.js?v=5"></script>
@@ -820,7 +821,7 @@
           if (state.theme === 'world') g.drawImage(window.cityFlagCanvas(t.baseName), x + 10, y + 16, 60, 40);
           else {
             const def = t.isLegendary ? (t.tier < 3 ? window.VOXEL_LEGENDARIES[`${t.legKey}_base`] : window.VOXEL_LEGENDARIES[`${t.legKey}_primal`] || window.VOXEL_LEGENDARIES[`${t.legKey}_mega`]) : window.VOXEL_POKEMON[`${t.pokeKey}_${Math.min(t.tier, 3)}`];
-            const img = cardImage(t.isLegendary ? `${t.legKey}_${t.tier < 3 ? 'base' : 'mega'}` : `${t.pokeKey}_${t.tier}`);
+            const img = cardImage(t.isLegendary ? `${t.legKey}_${t.tier < 3 ? 'base' : 'mega'}` : `${t.pokeKey}_${t.tier}`) || window.pokeSprite(t, updateHoldings);
             if (img) g.drawImage(img, x + 7, y + 8, 66, 66);
             else drawModel(g, def, x + 9, y + 10, 62, 62);
           }
