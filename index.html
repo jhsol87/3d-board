@@ -207,7 +207,7 @@
   <script src="./js/voxel-models-pokemon.js?v=5"></script>
   <script src="./js/voxel-models-props.js?v=7"></script>
   <script src="./js/sound.js"></script>
-  <script src="./js/flags.js?v=9"></script>
+  <script src="./js/flags.js?v=10"></script>
   <script src="./js/vox-manifest.js?v=5"></script>
   <script src="./js/vox-loader.js?v=5"></script>
 </head>
@@ -769,7 +769,44 @@
     const monoGroup = new THREE.Group();
     scene.add(monoGroup);
     let monoSeen = new Set();
+    const holdings = [];
+    function updateHoldings() {
+      const sides = state.players.length === 2 ? [0, 2] : [0, 1, 2, 3];
+      for (const p of state.players) {
+        let h = holdings[p.id];
+        if (!h) {
+          const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
+          const texture = new THREE.CanvasTexture(canvas);
+          const mesh = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 3.2), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
+          const angle = sides[p.id] * Math.PI / 2;
+          mesh.rotation.set(-Math.PI / 2, 0, 0);
+          const holder = new THREE.Group();
+          holder.rotation.y = angle;
+          mesh.position.set(0, -0.05, 9.5);
+          holder.add(mesh); scene.add(holder);
+          h = holdings[p.id] = { canvas, texture };
+        }
+        const g = h.canvas.getContext('2d');
+        g.clearRect(0, 0, 1024, 256);
+        const color = '#' + PLAYER_COLORS[p.id].toString(16).padStart(6, '0');
+        state.tiles.filter(t => t.ownerId === p.id).forEach((t, i) => {
+          const x = (i % 12) * 85 + 3, y = Math.floor(i / 12) * 126 + 3;
+          g.fillStyle = color; g.fillRect(x, y, 80, 120);
+          g.fillStyle = '#fff'; g.fillRect(x + 5, y + 5, 70, 110);
+          if (state.theme === 'world') g.drawImage(window.cityFlagCanvas(t.baseName), x + 10, y + 16, 60, 40);
+          else {
+            const def = t.isLegendary ? window.VOXEL_LEGENDARIES[`${t.legKey}_base`] : window.VOXEL_POKEMON[`${t.pokeKey}_${Math.min(t.tier, 3)}`];
+            def.palette.slice(0, 2).forEach((c, k) => { g.fillStyle = c; g.fillRect(x + 5, y + 14 + k * 24, 70, 24); });
+          }
+          g.fillStyle = '#0f172a'; g.font = 'bold 18px sans-serif'; g.textAlign = 'center';
+          g.fillText(t.name, x + 40, y + 88, 68);
+        });
+        h.texture.needsUpdate = true;
+      }
+    }
+
     function updateMonopoly() {
+      updateHoldings();
       disposeGroup(monoGroup);
       const now = new Set(), fresh = [];
       for (let g = 0; g < 8; g++) {
@@ -798,6 +835,7 @@
     }
     const currentPlayerName = id => state.players[id].name;
 
+    let shownTurn = -1;
     function startPlayerTurn() {
       const p = currentPlayer();
       if (p.pendingFlight) {
@@ -809,12 +847,13 @@
         setFlightHighlight(false);
       }
       syncUI();
-      if (p.isBot) { scheduleBotTurnIfNeeded(); return; }
-      const phase = state.phase;
-      state.phase = 'DECIDE';
-      openModal(`${p.name} 차례!`, '준비되면 눌러 주세요', '시작', null,
-        () => { state.phase = phase; syncUI(); if (phase === 'IDLE') askEscape(p); });
-      window.Sound.play('turn');
+      if (p.isBot) { shownTurn = state.turn; scheduleBotTurnIfNeeded(); return; }
+      if (state.turn !== shownTurn) {
+        shownTurn = state.turn;
+        showBanner(`${p.name} 차례!`, '#' + PLAYER_COLORS[p.id].toString(16).padStart(6, '0'));
+        window.Sound.play('turn');
+      }
+      if (state.phase === 'IDLE') askEscape(p);
       syncUI();
     }
 
@@ -1326,9 +1365,10 @@
     document.getElementById('btn-roll').addEventListener('click', rollDice);
 
     let bannerTimer = null;
-    function showBanner(text) {
+    function showBanner(text, color) {
       const el = document.getElementById('banner');
       el.textContent = text; el.style.display = 'block';
+      el.style.background = color || ''; el.style.color = color ? '#fff' : '';
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => { el.style.display = 'none'; }, 1600);
     }
@@ -1366,7 +1406,7 @@
     // 세로·작은 화면에서는 보드 전체가 보이도록 축소
     function fitCamera() {
       camera.aspect = innerWidth / innerHeight;
-      camera.zoom = Math.min(1, camera.aspect / 1.15);
+      camera.zoom = Math.min(1, camera.aspect / 1.15) * 0.85;
       camera.updateProjectionMatrix();
     }
     fitCamera();
