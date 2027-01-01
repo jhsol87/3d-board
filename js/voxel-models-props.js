@@ -104,3 +104,28 @@
     w_key: make([[2,8,4,8,9,5,0],[2,13,4,8,14,5,0],[2,9,4,3,13,5,0],[7,9,4,8,13,5,0],[4,0,4,6,8,5,0],[7,1,4,9,2,5,0],[7,4,4,8,5,5,0]], ['#facc15'])
   });
 })();
+
+// 도시 전용 랜드마크 (키: landmark_도시이름)
+(function () {
+  const L = window.VOXEL_LANDMARKS;
+  const solid = (scale, palette, fill) => {
+    const m = new Map();
+    const box = (x0, y0, z0, x1, y1, z1, c) => {
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) m.set(`${x},${y},${z}`, [x, y, z, c]);
+    };
+    fill(box);
+    return { scale, yOffset: 0.18, palette, voxels: [...m.values()] };
+  };
+  const tower = L.center_landmark;
+  L.landmark_파리 = { ...tower, scale: 0.038, yOffset: 0.18 };
+  L.landmark_도쿄 = { ...tower, scale: 0.038, yOffset: 0.18, palette: ['#ea580c', '#f8fafc', '#f8fafc', '#dc2626'] };
+  L.landmark_카이로 = solid(0.07, ['#e0b45c', '#c9973f', '#facc15'], box => {
+    for (let y = 0; y <= 9; y++) box(y - 9, y, y - 9, 9 - y, y, 9 - y, y === 9 ? 2 : y % 2);
+  });
+  L.landmark_서울 = solid(0.06, ['#4d7c0f', '#e2e8f0', '#38bdf8', '#dc2626'], box => {
+    for (let y = 0; y < 5; y++) box(y - 7, y, y - 7, 7 - y, y, 7 - y, 0); // 남산
+    box(-1, 5, -1, 1, 15, 1, 1);
+    box(-3, 16, -3, 3, 16, 3, 1); box(-3, 17, -3, 3, 18, 3, 2); box(-2, 19, -2, 2, 19, 2, 1);
+    for (let y = 20; y < 27; y++) box(0, y, 0, 0, y, 0, y % 2 ? 3 : 1);
+  });
+})();
