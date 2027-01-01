@@ -56,6 +56,8 @@
     return tex;
   }
 
+  window.cityFlagCanvas = city => (cache[city] ||= draw(city)).image;
+
   window.makeCityFlag = function (city) {
     const group = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.35, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
