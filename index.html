@@ -323,10 +323,10 @@
         corners: { 0: '태초마을', 8: '잠만보 막기', 16: '포켓몬센터', 24: '공중날기' },
         labName: '오박사 연구소',
         legendaries: {
-          7: { key: 'groudon', label: '그란돈', awakened: '원시그란돈', price: 700, toll: 420 },
-          15: { key: 'kyogre', label: '가이오가', awakened: '원시가이오가', price: 700, toll: 420 },
-          23: { key: 'rayquaza', label: '레쿠쟈', awakened: '메가레쿠쟈', price: 750, toll: 460 },
-          31: { key: 'mewtwo', label: '뮤츠', awakened: '메가뮤츠', price: 800, toll: 500 }
+          7: { key: 'groudon', label: '그란돈', awakened: '원시그란돈', price: 800, toll: 440 },
+          15: { key: 'kyogre', label: '가이오가', awakened: '원시가이오가', price: 900, toll: 495 },
+          23: { key: 'rayquaza', label: '레쿠쟈', awakened: '메가레쿠쟈', price: 1000, toll: 550 },
+          31: { key: 'mewtwo', label: '뮤츠', awakened: '메가뮤츠', price: 1100, toll: 605 }
         },
         colors: ['#16a34a', '#dc2626', '#2563eb', '#9333ea', '#ca8a04', '#0891b2', '#db2777', '#4f46e5']
       },
@@ -491,7 +491,7 @@
         const pokeKey = (!isCorner && !isLab && !legInfo) ? POKEMON_KEYS[(pIdx++) % POKEMON_KEYS.length] : null;
 
         let name = `구역 #${i}`;
-        let price = 180 + (i % 8) * 45;
+        let price = 200 + i * 18;
         let toll = Math.round(price * 0.55);
 
         if (isCorner) { name = cfg.corners[i]; price = 0; toll = 0; }
@@ -671,7 +671,7 @@
       state.players.forEach((p, idx) => {
         const owned = state.tiles.filter(t => t.ownerId === p.id);
         const assets = p.gold + owned.reduce((sum, t) => sum + invested(t), 0);
-        const notes = [p.jailTurns > 0 ? `갇힘 ${p.jailTurns}턴` : '', p.pendingFlight ? '비행 대기' : ''].filter(Boolean);
+        const notes = [p.jailTurns > 0 ? `갇힘 ${p.jailTurns}턴` : '', p.pendingFlight ? '비행 대기' : '', p.tickets ? `탈출권 ${p.tickets}` : ''].filter(Boolean);
         const card = document.createElement('div');
         card.className = 'p-card' + (idx === activeIdx && state.phase !== 'NEW_GAME_SETUP' ? ' active' : '');
         card.style.borderTop = '4px solid #' + PLAYER_COLORS[p.id].toString(16).padStart(6, '0');
@@ -873,7 +873,7 @@
         setFlightHighlight(false);
       }
       syncUI();
-      if (p.isBot) { shownTurn = state.turn; scheduleBotTurnIfNeeded(); return; }
+      if (p.isBot) { if (p.jailTurns > 0 && p.tickets) useTicket(p); shownTurn = state.turn; scheduleBotTurnIfNeeded(); return; }
       if (state.turn !== shownTurn) {
         shownTurn = state.turn;
         showBanner(`${p.name} 차례!`, '#' + PLAYER_COLORS[p.id].toString(16).padStart(6, '0'));
@@ -1115,13 +1115,14 @@
 
     function moveByDice(p, d1, d2, isDouble) {
 
-      if (p.jailTurns > 0) {
+      const escaping = p.jailTurns > 0;
+      if (escaping) {
         if (isDouble) { p.jailTurns = 0; logEvent(`${p.name}님 더블 탈출`); }
         else { p.jailTurns -= 1; logEvent(`${p.name}님 탈출 실패`); finishTurn(false); return; }
       }
 
       let extra = false;
-      if (isDouble) {
+      if (isDouble && !escaping) {
         state.doublesStreak += 1;
         if (state.doublesStreak >= 3) { p.jailTurns = 3; p.pos = CORNER_LOCK; resolveArrival(p, CORNER_LOCK, false); return; }
         extra = true;
@@ -1163,7 +1164,7 @@
       } };
     }
 
-    const invested = t => t.price + (t.isLegendary ? (t.awakened ? Math.round(t.price * 0.8) : 0) : t.tier * Math.round(t.price * 0.6));
+    const invested = t => t.price + (t.isLegendary ? (t.awakened ? Math.round(t.price * 1.8) : 0) : t.tier * Math.round(t.price * 0.6));
 
     // 세계여행: 통행료를 낸 뒤 투자금의 2배로 인수 (랜드마크는 불가). 선택창을 띄웠으면 true
     function offerTakeover(p, tile, extra) {
@@ -1190,9 +1191,15 @@
       return true;
     }
 
+    function useTicket(p) {
+      p.tickets -= 1; p.jailTurns = 0;
+      logEvent(`${p.name}님 탈출권 사용`);
+    }
+
     // 갇힌 채 턴을 시작하면 벌금 또는 더블 도전을 선택
     function askEscape(p) {
-      if (p.isBot || p.jailTurns <= 0 || p.gold < ESCAPE_FINE_G) return;
+      const canPay = p.gold >= ESCAPE_FINE_G;
+      if (p.isBot || p.jailTurns <= 0 || (!canPay && !p.tickets)) return;
       state.phase = 'DECIDE';
       openModal(state.tiles[p.pos].name, `벌금을 내면 바로 나갑니다. 남은 대기 ${p.jailTurns}턴, 보유 ${p.gold}G`,
         `벌금 ${ESCAPE_FINE_G}G 내기`, '더블에 도전',
@@ -1201,6 +1208,13 @@
           if (yes) { p.gold -= ESCAPE_FINE_G; p.jailTurns = 0; logEvent(`${p.name}님 벌금 내고 탈출`); syncUI(); }
           else rollDice();
         });
+      if (!canPay) document.getElementById('action-ok').style.display = 'none';
+      if (p.tickets) {
+        const b = document.createElement('button');
+        b.textContent = `탈출권 사용 (${p.tickets}장)`;
+        b.addEventListener('click', () => { closeAction(); useTicket(p); state.phase = 'IDLE'; syncUI(); });
+        document.getElementById('action-list').appendChild(b);
+      }
       syncUI();
     }
 
@@ -1235,11 +1249,11 @@
       pokemon: [['포켓몬 도감 완성 보상', 300], ['체육관 승리 상금', 200], ['나무열매를 팔았다', 100],
         ['로켓단에게 털렸다', -200], ['몬스터볼 구입', -100], ['자전거 수리비', -150],
         ['공중날기 기술을 썼다! 다음 턴에 원하는 곳으로', 0, 'flight'], ['태초마을로 돌아간다', 0, 'start'], ['잠만보가 길을 막았다', 0, 'jail'],
-        ['생일 선물: 모두에게서 100G', 100, 'collect'], ['배틀에서 졌다: 모두에게 100G', -100, 'payall']],
+        ['생일 선물: 모두에게서 100G', 100, 'collect'], ['배틀에서 졌다: 모두에게 100G', -100, 'payall'], ['탈출권 획득! 보관해 두세요', 0, 'ticket']],
       world: [['복권 당첨', 300], ['여행 사진 공모전 입상', 200], ['환급금 도착', 100],
         ['소매치기를 당했다', -200], ['수하물 초과 요금', -100], ['병원비 지출', -150],
         ['세계여행 항공권! 다음 턴에 원하는 곳으로', 0, 'flight'], ['출발지로 돌아간다', 0, 'start'], ['태풍을 만나 무인도에 표류', 0, 'jail'],
-        ['생일 선물: 모두에게서 100G', 100, 'collect'], ['한턱 내기: 모두에게 100G', -100, 'payall']]
+        ['생일 선물: 모두에게서 100G', 100, 'collect'], ['한턱 내기: 모두에게 100G', -100, 'payall'], ['무인도 탈출권 획득! 보관해 두세요', 0, 'ticket']]
     };
     function drawCard(p, tile, extra) {
       const pool = CARDS[state.theme];
@@ -1252,6 +1266,7 @@
       logEvent(`${p.name}님 [${tile.name}] ${text}${amount}`);
       const move = { flight: CORNER_FLIGHT, start: 0, jail: CORNER_LOCK }[type];
       const settle = () => {
+        if (type === 'ticket') p.tickets = (p.tickets || 0) + 1;
         if (move !== undefined) {
           state.phase = 'ROLLING';
           syncUI();
