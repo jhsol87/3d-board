@@ -42,8 +42,10 @@
         const res = await fetch(`./assets/vox/${entry}.vox`);
         if (!res.ok) throw new Error(res.status);
         const m = parseVox(await res.arrayBuffer());
-        const dict = (global[`VOXEL_${group.toUpperCase()}`] ||= {});
-        dict[key] = { palette: m.palette, voxels: m.voxels, scale: targetWidth(group, key) / m.width, yOffset: 0.18 };
+        // 이미지와 같은 이름(0001_bulbasaur)이면 게임 키로 바꿔 등록
+        const [toGroup, toKey] = global.pokeVoxTarget?.(key) || [group, key];
+        const dict = (global[`VOXEL_${toGroup.toUpperCase()}`] ||= {});
+        dict[toKey] = { palette: m.palette, voxels: m.voxels, scale: targetWidth(toGroup, toKey) / m.width, yOffset: 0.18 };
       } catch (err) {
         console.warn(`vox 로드 실패(${entry}), 기본 모델 사용`, err);
       }
